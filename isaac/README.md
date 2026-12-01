@@ -96,5 +96,12 @@ Current policy (`model/reach_policy.npz`, 800 iterations):
 * through the bridge on `server.py --sim` (different dynamics from training): holds a target at a
   median of 4-6 mm for central targets, ~15 mm in the far corner of the box.
 
+The bridge filters its inputs and outputs (`--vel-filter`, `--smooth`, both 0.7 by default).
+Unfiltered, the policy dithered its targets by 1-2° every step while holding, driven by
+velocity noise from encoder quantisation (up to 0.3 rad/s with the arm still); filtered, the
+step-to-step change drops to ~0.01° and it holds steady at ~3 mm with the same approach speed.
+A longer-term fix is to retrain with a stronger action-rate penalty and joint-velocity
+observation noise that matches the real encoders.
+
 Before running on the real arm: calibrate `zero_tick`/`direction` (the policy assumes the CAD
 pose is joint 0), start at a low GUI speed, and keep a hand on E-STOP.

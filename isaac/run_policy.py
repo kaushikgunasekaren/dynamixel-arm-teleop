@@ -51,6 +51,8 @@ async def run(args):
     quat = np.array([0, 0, 0, 1], dtype=np.float32)     # orientation not used by the task: identity (xyzw)
     last_action = np.zeros(N_ARM, dtype=np.float32)
     q_prev, t_prev = None, None
+    qd_filt = None          # low-pass filtered joint velocity
+    q_cmd_filt = None       # smoothed joint targets sent to the robot
 
     async with websockets.connect(args.server) as ws:
         async def latest_state():
@@ -74,14 +76,20 @@ async def run(args):
             t0 = time.monotonic()
             state = await latest_state()
             q = np.array(state["q"], dtype=np.float32)              # measured, rad, [J1..J5, gripper]
-            # joint velocity by finite difference (the server sends positions only)
-            qd = np.zeros_like(q) if q_prev is None else (q - q_prev) / max(t0 - t_prev, 1e-3)
+            # joint velocity by finite difference (the server sends positions only). Positions come
+            # in encoder steps (0.29 deg on an XL-320), so one step between samples looks like
+            # 0.15 rad/s of motion; low-pass filter it or the policy reacts to that noise.
+            qd_raw = np.zeros_like(q) if q_prev is None else (q - q_prev) / max(t0 - t_prev, 1e-3)
             q_prev, t_prev = q, t0
+            qd_filt = qd_raw if qd_filt is None else args.vel_filter * qd_filt + (1 - args.vel_filter) * qd_raw
+            qd = qd_filt
             obs = np.concatenate([q, qd, target, quat, last_action]).astype(np.float32)
             action = policy(obs)[:N_ARM]
-            last_action = action.astype(np.float32)
+            last_action = action.astype(np.float32)                 # the policy sees its RAW previous action
             q_cmd = ACTION_SCALE * action                            # default joint pose is 0
-            await ws.send(json.dumps({"cmd": "joints", "q": q_cmd.tolist()}))
+            # exponential smoothing of the targets: removes the policy's step-to-step dither
+            q_cmd_filt = q_cmd if q_cmd_filt is None else args.smooth * q_cmd_filt + (1 - args.smooth) * q_cmd
+            await ws.send(json.dumps({"cmd": "joints", "q": q_cmd_filt.tolist()}))
             tcp = np.array(state["tcp"]["xyz"])
             log.append((t0 - t_start, np.linalg.norm(tcp - target)))
             print(f"\rtool {np.round(tcp * 1000, 1)} mm  distance to target {np.linalg.norm(tcp - target) * 1000:6.1f} mm", end="")
@@ -101,4 +109,8 @@ if __name__ == "__main__":
                     help="target tool position in the base frame, metres (inside the training box)")
     ap.add_argument("--server", default="ws://localhost:8000/ws")
     ap.add_argument("--duration", type=float, default=6.0, help="seconds")
+    ap.add_argument("--smooth", type=float, default=0.7,
+                    help="target smoothing 0..1 (0 = off; higher = smoother but slower to respond)")
+    ap.add_argument("--vel-filter", type=float, default=0.7,
+                    help="velocity low-pass 0..1 (0 = raw finite difference)")
     asyncio.run(run(ap.parse_args()))

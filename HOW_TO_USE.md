@@ -264,6 +264,11 @@ P="$HOME/Documents/School/RAS 455/Final Project"
 .venv/bin/python server.py --sim              # or the real robot; Enable torque in the GUI
 .venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.22 0.15 --duration 8
 ```
+The bridge low-pass filters the joint-velocity estimate and smooths the joint targets
+(`--vel-filter 0.7 --smooth 0.7` by default). Without them the arm visibly jitters: positions
+arrive in encoder steps, so the finite-difference velocity is noisy, the policy reacts to that
+noise, and its corrections cause real motion. `--smooth 0 --vel-filter 0` turns both off.
+
 Targets are in metres in the base frame and should be inside the training box
 (x −0.15…0.15, y −0.32…−0.12, z 0.05…0.30). On the real arm: calibrate first (section 8),
 low speed, hand on E-STOP.
