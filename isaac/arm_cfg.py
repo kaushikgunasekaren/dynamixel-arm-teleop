@@ -30,6 +30,8 @@ TCP_BODY = "tcp"                    # frame between the fingertips (robot_config
 DXL_ARM_CFG = ArticulationCfg(
     spawn=sim_utils.UsdFileCfg(
         usd_path=USD_PATH,
+        # bolt the base to wherever the robot is spawned (works for cloned environments too)
+        fix_root_link=True,
         # The converted USD keeps the articulation root and the bodies BELOW the spawn prim
         # (/dxl_arm/Geometry/base/...), so these settings must target descendants with "/.*".
         # A bare cfg would only touch the spawn prim itself and silently do nothing: that left

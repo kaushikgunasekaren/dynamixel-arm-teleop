@@ -26,12 +26,6 @@ over "dxl_arm" (
         {
         }
 
-        over "root_joint" (
-            prepend apiSchemas = ["IsaacJointAPI"]
-        )
-        {
-        }
-
         over "joint2" (
             prepend apiSchemas = ["IsaacJointAPI"]
         )

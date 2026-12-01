@@ -60,3 +60,41 @@ same targets in sim, and adjust armature/gains/masses until the curves overlap.
   the articulation root below the spawn prim, so a bare cfg silently does nothing.
 * Without armature and with few solver iterations, J1 (vertical axis!) settled ~10° off target
   under gravity: a solver-convergence artefact from the very light `tcp`/finger bodies.
+
+## Reach task: train in Isaac Lab, run on the robot
+
+`isaac/dxl_reach.py` is a position-reach task (Isaac Lab's reach environment adapted to this
+arm): move the tool point to a random target in a 30 x 20 x 25 cm box in front of the arm
+(every point checked reachable with our IK), and **hold it**. Episodes don't end on success:
+an earlier version did, and its policy learned to touch the target and drift 1-3 cm away.
+
+```bash
+cd ~/IsaacLab
+P="$HOME/Documents/School/RAS 455/Final Project"
+# train: 1024 parallel arms, ~9 min on an RTX 4060 laptop GPU
+./_isaac_sim/python.sh "$P/isaac/train_reach.py" --num_envs 1024 --max_iterations 800
+# export the actor to NumPy weights (no PyTorch/ONNX needed to run it)
+./_isaac_sim/python.sh "$P/isaac/export_policy.py" logs/rsl_rl/dxl_reach/<run>/model_799.pt "$P/model/reach_policy.npz"
+# watch it in Isaac Sim
+./_isaac_sim/python.sh "$P/isaac/train_reach.py" play --checkpoint logs/rsl_rl/dxl_reach/<run>/model_799.pt --viz kit
+```
+
+Run it on the robot (or `server.py --sim`) through the GUI's server, so the joint limits,
+speed cap and E-STOP still apply:
+
+```bash
+.venv/bin/python server.py --sim            # or the real robot; click "Enable torque" in the GUI
+.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.22 0.15
+```
+
+`isaac/run_policy.py` rebuilds the policy's 24-number observation (joint positions and
+velocities, target position + quaternion (xyzw), previous action) from the server's state at the
+training rate (30 Hz) and sends the resulting joint targets.
+
+Current policy (`model/reach_policy.npz`, 800 iterations):
+* in Isaac Lab: mean distance to target over whole episodes (including each approach) ~9 mm;
+* through the bridge on `server.py --sim` (different dynamics from training): holds a target at a
+  median of 4-6 mm for central targets, ~15 mm in the far corner of the box.
+
+Before running on the real arm: calibrate `zero_tick`/`direction` (the policy assumes the CAD
+pose is joint 0), start at a low GUI speed, and keep a hand on E-STOP.

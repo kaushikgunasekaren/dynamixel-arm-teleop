@@ -251,18 +251,6 @@ over "dxl_arm"
             custom float urdf:limit:effort = 0.39
         }
 
-        def PhysicsFixedJoint "root_joint"
-        {
-            custom rel physics:body0
-            append rel physics:body0 = </dxl_arm>
-            custom rel physics:body1
-            append rel physics:body1 = </dxl_arm/Geometry/base>
-            point3f physics:localPos0 = (0, 0, 0)
-            point3f physics:localPos1 = (0, 0, 0)
-            quatf physics:localRot0 = (1, 0, 0, 0)
-            quatf physics:localRot1 = (1, 0, 0, 0)
-        }
-
         def PhysicsFixedJoint "tcp_joint"
         {
             custom rel physics:body0

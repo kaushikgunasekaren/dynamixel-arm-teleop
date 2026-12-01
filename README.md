@@ -92,6 +92,8 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 | `tools/build_isaac_model.sh` | URDF → USD with Isaac Lab, then the simulation check (one command) |
 | `model/usd/arm/arm.usda` | The robot for Isaac Sim / Isaac Lab (fixed base, 5 joints + gripper, `tcp` frame) |
 | `isaac/arm_cfg.py`, `isaac/check_sim.py` | Isaac Lab `ArticulationCfg` and a sim-vs-FK check (see `isaac/README.md`) |
+| `isaac/dxl_reach.py`, `isaac/train_reach.py`, `isaac/export_policy.py`, `isaac/run_policy.py` | Reach task, training launcher, policy export, and the sim2real bridge that runs the policy through `server.py` |
+| `model/reach_policy.npz` | Trained reach policy (NumPy weights) |
 | `kinematics.py` | FK, geometric Jacobian, damped-least-squares IK with restarts, soft-orientation IK for teleop |
 | `dxl_bus.py` | Mixed XM430 / XL-320 bus driver, plus a simulated bus with the same API |
 | `server.py` | FastAPI + WebSocket server and the 50 Hz control loop |
@@ -108,7 +110,9 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
   servos on a bench (unmounted) and in simulation. The kinematics now come from the CAD
   (STEP): at zero, FK reproduces every joint axis and the fingertip point exactly.
 - Isaac Sim / Isaac Lab model built from the same data (URDF → USD). In simulation every joint
-  tracks within 0.6° and the simulated tool point matches `kinematics.py` to within 0.07 mm.
+  tracks within 0.6° and the simulated tool point matches `kinematics.py` exactly (0.000 mm).
+- A reach-and-hold policy trained with PPO in Isaac Lab runs through the same server as the GUI;
+  on the simulated robot it holds targets at a median of 4-6 mm.
 - Not done: zero-offset calibration after assembly (`zero_tick` / `direction` in
   `robot_config.py`), real joint limits, testing on the assembled arm, and real2sim tuning
   (weighing the links, fitting armature and gains to logged servo responses).

@@ -21,7 +21,10 @@ ISAACLAB="${ISAACLAB:-$HOME/IsaacLab}"
 rm -rf "$PROJECT/model/usd"
 cd "$ISAACLAB"
 ./_isaac_sim/python.sh scripts/tools/convert_urdf.py \
-    "$PROJECT/model/arm.urdf" "$PROJECT/model/usd" --fix_base
+    "$PROJECT/model/arm.urdf" "$PROJECT/model/usd"
+# No --fix_base: that adds a fixed joint to the WORLD ORIGIN, which yanks every cloned
+# environment (offset by env_spacing) back to the origin on the first step and blows up the
+# physics. isaac/arm_cfg.py pins the base with fix_root_link instead, which works anywhere.
 
 # 3. Drive the simulated arm through test poses and compare with kinematics.py
 if [ "${1:-}" != "--no-check" ]; then
