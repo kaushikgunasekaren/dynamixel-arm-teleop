@@ -1,0 +1,279 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Z"
+)
+
+def Scope "Instances"
+{
+    def Xform "base_parts" (
+        prepend references = @./geometries.usd@</Geometries/base_parts>
+    )
+    {
+        over "base_parts"
+        {
+        }
+    }
+
+    def Xform "base_parts_1" (
+        prepend references = @./geometries.usd@</Geometries/base_parts>
+    )
+    {
+        over "base_parts" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link1_parts" (
+        prepend references = @./geometries.usd@</Geometries/link1_parts>
+    )
+    {
+        over "link1_parts"
+        {
+        }
+    }
+
+    def Xform "link1_parts_1" (
+        prepend references = @./geometries.usd@</Geometries/link1_parts>
+    )
+    {
+        over "link1_parts" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link1_servos" (
+        prepend references = @./geometries.usd@</Geometries/link1_servos>
+    )
+    {
+        over "link1_servos"
+        {
+        }
+    }
+
+    def Xform "link1_servos_1" (
+        prepend references = @./geometries.usd@</Geometries/link1_servos>
+    )
+    {
+        over "link1_servos" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link2_parts" (
+        prepend references = @./geometries.usd@</Geometries/link2_parts>
+    )
+    {
+        over "link2_parts"
+        {
+        }
+    }
+
+    def Xform "link2_parts_1" (
+        prepend references = @./geometries.usd@</Geometries/link2_parts>
+    )
+    {
+        over "link2_parts" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link2_servos" (
+        prepend references = @./geometries.usd@</Geometries/link2_servos>
+    )
+    {
+        over "link2_servos"
+        {
+        }
+    }
+
+    def Xform "link2_servos_1" (
+        prepend references = @./geometries.usd@</Geometries/link2_servos>
+    )
+    {
+        over "link2_servos" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link3_parts" (
+        prepend references = @./geometries.usd@</Geometries/link3_parts>
+    )
+    {
+        over "link3_parts"
+        {
+        }
+    }
+
+    def Xform "link3_parts_1" (
+        prepend references = @./geometries.usd@</Geometries/link3_parts>
+    )
+    {
+        over "link3_parts" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link3_servos" (
+        prepend references = @./geometries.usd@</Geometries/link3_servos>
+    )
+    {
+        over "link3_servos"
+        {
+        }
+    }
+
+    def Xform "link3_servos_1" (
+        prepend references = @./geometries.usd@</Geometries/link3_servos>
+    )
+    {
+        over "link3_servos" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link4_parts" (
+        prepend references = @./geometries.usd@</Geometries/link4_parts>
+    )
+    {
+        over "link4_parts"
+        {
+        }
+    }
+
+    def Xform "link4_parts_1" (
+        prepend references = @./geometries.usd@</Geometries/link4_parts>
+    )
+    {
+        over "link4_parts" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link4_servos" (
+        prepend references = @./geometries.usd@</Geometries/link4_servos>
+    )
+    {
+        over "link4_servos"
+        {
+        }
+    }
+
+    def Xform "link4_servos_1" (
+        prepend references = @./geometries.usd@</Geometries/link4_servos>
+    )
+    {
+        over "link4_servos" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link5_parts" (
+        prepend references = @./geometries.usd@</Geometries/link5_parts>
+    )
+    {
+        over "link5_parts"
+        {
+        }
+    }
+
+    def Xform "link5_parts_1" (
+        prepend references = @./geometries.usd@</Geometries/link5_parts>
+    )
+    {
+        over "link5_parts" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "link5_servos" (
+        prepend references = @./geometries.usd@</Geometries/link5_servos>
+    )
+    {
+        over "link5_servos"
+        {
+        }
+    }
+
+    def Xform "link5_servos_1" (
+        prepend references = @./geometries.usd@</Geometries/link5_servos>
+    )
+    {
+        over "link5_servos" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "finger_parts" (
+        prepend references = @./geometries.usd@</Geometries/finger_parts>
+    )
+    {
+        over "finger_parts"
+        {
+        }
+    }
+
+    def Xform "finger_parts_1" (
+        prepend references = @./geometries.usd@</Geometries/finger_parts>
+    )
+    {
+        over "finger_parts" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+}
+

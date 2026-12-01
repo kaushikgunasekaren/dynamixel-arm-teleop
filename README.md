@@ -88,6 +88,10 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 | `tools/step_to_model.py` | Exports per-link meshes and mass properties from the STEP file (OpenCascade) |
 | `static/meshes/` | Link meshes (STL, metres, each in its joint frame) used by the GUI |
 | `model/mass_props.json` | Per-part volume and centre of mass, for the physics model |
+| `tools/make_urdf.py` | Generates `model/arm.urdf` from `robot_config.py`, the meshes and mass properties |
+| `tools/build_isaac_model.sh` | URDF → USD with Isaac Lab, then the simulation check (one command) |
+| `model/usd/arm/arm.usda` | The robot for Isaac Sim / Isaac Lab (fixed base, 5 joints + gripper, `tcp` frame) |
+| `isaac/arm_cfg.py`, `isaac/check_sim.py` | Isaac Lab `ArticulationCfg` and a sim-vs-FK check (see `isaac/README.md`) |
 | `kinematics.py` | FK, geometric Jacobian, damped-least-squares IK with restarts, soft-orientation IK for teleop |
 | `dxl_bus.py` | Mixed XM430 / XL-320 bus driver, plus a simulated bus with the same API |
 | `server.py` | FastAPI + WebSocket server and the 50 Hz control loop |
@@ -103,6 +107,8 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 - Done: the servo bus, setup tooling, GUI, teleoperation and LAN access. Tested on
   servos on a bench (unmounted) and in simulation. The kinematics now come from the CAD
   (STEP): at zero, FK reproduces every joint axis and the fingertip point exactly.
+- Isaac Sim / Isaac Lab model built from the same data (URDF → USD). In simulation every joint
+  tracks within 0.6° and the simulated tool point matches `kinematics.py` to within 0.07 mm.
 - Not done: zero-offset calibration after assembly (`zero_tick` / `direction` in
-  `robot_config.py`), real joint limits, testing on the assembled arm, and the Isaac Sim /
-  Isaac Lab model (URDF/USD built from the same meshes and joint data).
+  `robot_config.py`), real joint limits, testing on the assembled arm, and real2sim tuning
+  (weighing the links, fitting armature and gains to logged servo responses).
