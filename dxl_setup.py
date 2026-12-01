@@ -1,0 +1,101 @@
+"""
+Bus setup helper (alternative to Dynamixel Wizard). OpenRB-150 must be running
+the usb_to_dynamixel pass-through sketch.
+
+  python dxl_setup.py scan                      # ping IDs 0-30 at every common baud
+  python dxl_setup.py set-id  --baud 57600 1 3  # change ID 1 -> 3 (only ONE servo with ID 1 on the bus!)
+  python dxl_setup.py set-baud --baud 57600 3   # set ID 3 to 1 Mbps (the project's bus speed)
+
+Changes are written to EEPROM, so they persist after power-off.
+"""
+import argparse
+import sys
+import time
+
+from dynamixel_sdk import PortHandler, PacketHandler
+
+import robot_config as cfg
+
+BAUDS = [57600, 1_000_000, 115200, 9600, 2_000_000, 3_000_000, 4_000_000]
+# model_number -> (name, ID addr, baud addr, torque addr, {baud: register value})
+MODELS = {
+    1020: ("XM430-W350", 7, 8, 64, {9600: 0, 57600: 1, 115200: 2, 1_000_000: 3, 2_000_000: 4}),
+    350:  ("XL-320",     3, 4, 24, {9600: 0, 57600: 1, 115200: 2, 1_000_000: 3}),
+}
+
+
+def open_bus(port, baud):
+    p = PortHandler(port)
+    if not p.openPort() or not p.setBaudRate(baud):
+        sys.exit(f"cannot open {port} @ {baud}")
+    return p, PacketHandler(2.0)
+
+
+def scan(port, max_id):
+    found = []
+    for baud in BAUDS:
+        p, ph = open_bus(port, baud)
+        for i in range(max_id + 1):
+            model, res, _ = ph.ping(p, i)
+            if res == 0:
+                name = MODELS.get(model, (f"model {model}",))[0]
+                print(f"  baud {baud:>8}  ID {i:>3}  {name}")
+                found.append((baud, i, model))
+        p.closePort()
+    if not found:
+        print("nothing found - check power, cable, and that the pass-through sketch is flashed")
+    return found
+
+
+def _model(p, ph, i):
+    model, res, _ = ph.ping(p, i)
+    if res != 0:
+        sys.exit(f"ID {i} did not respond: {ph.getTxRxResult(res)}")
+    if model not in MODELS:
+        sys.exit(f"unknown model number {model}")
+    return MODELS[model]
+
+
+def set_id(port, baud, old, new):
+    p, ph = open_bus(port, baud)
+    model, res, _ = ph.ping(p, new)
+    if res == 0:
+        sys.exit(f"ID {new} is already taken on the bus")
+    name, id_addr, _, tq, _ = _model(p, ph, old)
+    ph.write1ByteTxRx(p, old, tq, 0)
+    res, err = ph.write1ByteTxRx(p, old, id_addr, new)
+    time.sleep(0.1)
+    ok = ph.ping(p, new)[1] == 0
+    print(f"{name}: ID {old} -> {new}: {'OK' if ok else 'FAILED ' + ph.getTxRxResult(res)}")
+
+
+def set_baud(port, baud, i, new_baud):
+    p, ph = open_bus(port, baud)
+    name, _, baud_addr, tq, table = _model(p, ph, i)
+    if new_baud not in table:
+        sys.exit(f"{name} doesn't support {new_baud}")
+    ph.write1ByteTxRx(p, i, tq, 0)
+    ph.write1ByteTxOnly(p, i, baud_addr, table[new_baud])  # reply comes at the new baud
+    p.closePort()
+    time.sleep(0.2)
+    p, ph = open_bus(port, new_baud)
+    ok = ph.ping(p, i)[1] == 0
+    print(f"{name} ID {i}: baud -> {new_baud}: {'OK' if ok else 'not responding at new baud'}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", default=cfg.PORT)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("scan"); s.add_argument("--max-id", type=int, default=30)
+    s = sub.add_parser("set-id"); s.add_argument("--baud", type=int, default=cfg.BAUDRATE)
+    s.add_argument("old", type=int); s.add_argument("new", type=int)
+    s = sub.add_parser("set-baud"); s.add_argument("--baud", type=int, required=True, help="current baud")
+    s.add_argument("id", type=int); s.add_argument("new_baud", type=int, nargs="?", default=cfg.BAUDRATE)
+    a = ap.parse_args()
+    if a.cmd == "scan":
+        scan(a.port, a.max_id)
+    elif a.cmd == "set-id":
+        set_id(a.port, a.baud, a.old, a.new)
+    else:
+        set_baud(a.port, a.baud, a.id, a.new_baud)
