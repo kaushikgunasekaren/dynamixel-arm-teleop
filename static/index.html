@@ -24,12 +24,15 @@
   #codebox h2 { margin: 0; font-size: 16px; } #codebox p { margin: 0; color: var(--muted); }
   #codebox input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
                    padding: 10px; font-size: 20px; letter-spacing: .2em; text-align: center; }
+  #camhelp .touch { display: none; }
+  @media (pointer: coarse) { #camhelp .mouse { display: none; } #camhelp .touch { display: inline; } }
   .pill { padding: 3px 10px; border-radius: 99px; font-size: 12px; background: var(--line); }
   .pill.ok { background: #143d2c; color: var(--ok); }
   .pill.bad { background: #4a1d1d; color: var(--bad); }
   .pill.warn { background: #45361a; color: var(--warn); }
   main { display: grid; grid-template-columns: 400px 1fr; height: calc(100vh - 51px); }
-  aside { overflow-y: auto; border-right: 1px solid var(--line); padding: 12px; }
+  aside { overflow-y: auto; border-right: 1px solid var(--line); padding: 12px; min-width: 0; }
+  body { overflow-x: hidden; }
   #view { position: relative; min-height: 300px; }
   #view canvas { display: block; }
   #tcp { position: absolute; left: 12px; bottom: 12px; background: #0f1115cc; padding: 8px 10px;
@@ -62,12 +65,13 @@
   td, th { padding: 3px 4px; text-align: left; border-bottom: 1px solid var(--line); }
   th { color: var(--muted); font-weight: 500; }
   @media (max-width: 800px) {
-    main { grid-template-columns: 1fr; grid-template-rows: 45vh auto; height: auto; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 45vh auto; height: auto; }
     #view { order: -1; height: 45vh; }
     aside { border-right: 0; }
+    #camhelp { left: 12px; }
   }
 </style>
-<script type="importmap">{ "imports": { "three": "/static/vendor/three.module.js" } }</script>
+<script type="importmap">{ "imports": { "three": "./static/vendor/three.module.js" } }</script>
 </head>
 <body>
 <div id="codebox">
@@ -161,17 +165,25 @@
     </section>
   </aside>
   <div id="view"><div id="tcp"></div>
-    <div id="camhelp">Left drag: move tool · Middle drag: orbit · Shift+middle or right drag: pan · Wheel: zoom</div></div>
+    <div id="camhelp"><span class="mouse">Left drag: move tool · Middle drag: orbit · Shift+middle or right drag: pan · Wheel: zoom</span><span class="touch">Drag the arrows to move the tool · One finger elsewhere: orbit · Two fingers: zoom and pan</span></div></div>
 </main>
 
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from '/static/vendor/OrbitControls.js';
-import { TransformControls } from '/static/vendor/TransformControls.js';
+import { OrbitControls } from './static/vendor/OrbitControls.js';
+import { TransformControls } from './static/vendor/TransformControls.js';
 
 const D = Math.PI / 180;
 const $ = id => document.getElementById(id);
-const cfg = await (await fetch('/api/config')).json();
+// Demo mode: a page that defines window.ARM_DEMO runs the in-browser digital twin
+// (static/sim.js) instead of talking to server.py. Nothing controls a robot.
+const DEMO = window.ARM_DEMO || null;
+const sim = DEMO ? await import('./static/sim.js') : null;
+const cfg = DEMO || await (await fetch('api/config')).json();
+if (DEMO) {
+  ['torque', 'estop'].forEach(id => $(id).style.display = 'none');
+  $('servos').closest('section').style.display = 'none';
+}
 const N = cfg.joints.length;
 let state = null, dragging = -1;
 
@@ -179,7 +191,8 @@ let state = null, dragging = -1;
 let ws;
 const getCode = () => { try { return localStorage.getItem('armcode') || ''; } catch { return ''; } };
 function connect() {
-  ws = new WebSocket(`ws://${location.host}/ws?code=${encodeURIComponent(getCode())}`);
+  ws = DEMO ? new sim.SimSocket(DEMO)
+            : new WebSocket(`ws://${location.host}/ws?code=${encodeURIComponent(getCode())}`);
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.type === 'state') { state = m; render(); }
@@ -394,6 +407,20 @@ function poseArm(arm, frames) {
     prev = p;
   });
 }
+// Frame the whole arm (all joint origins + tool, plus the base) once the first state arrives
+let framed = false;
+function fitCamera(frames) {
+  resize();   // make sure the aspect ratio reflects the current layout
+  const box = new THREE.Box3().expandByPoint(new THREE.Vector3(0, 0, 0));
+  frames.forEach(f => box.expandByPoint(new THREE.Vector3(f[0][3], f[1][3], f[2][3])));
+  const c = box.getCenter(new THREE.Vector3()), r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.1);
+  const fov = camera.fov * D, fitV = r / Math.sin(fov / 2), fitH = r / Math.sin(Math.atan(Math.tan(fov / 2) * camera.aspect));
+  const dist = 1.15 * Math.max(fitV, fitH);
+  controls.target.copy(c);
+  camera.position.copy(c).add(new THREE.Vector3(1, -1, 0.75).normalize().multiplyScalar(dist));
+  camera.updateProjectionMatrix();
+  framed = true;
+}
 function resize() {
   const r = view.getBoundingClientRect();
   renderer.setSize(r.width, r.height); camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
@@ -405,7 +432,8 @@ new ResizeObserver(resize).observe(view);
 function render() {
   const s = state;
   const c = $('conn');
-  if (s.error) { c.className = 'pill bad'; c.textContent = 'bus error'; }
+  if (s.demo) { c.className = 'pill warn'; c.textContent = 'digital twin demo (no robot)'; }
+  else if (s.error) { c.className = 'pill bad'; c.textContent = 'bus error'; }
   else { c.className = 'pill ' + (s.sim ? 'warn' : 'ok'); c.textContent = s.sim ? 'simulation' : 'robot connected'; }
   $('buserr').textContent = s.error || '';
   const t = $('torque'); t.textContent = s.torque ? 'Disable torque' : 'Enable torque'; t.classList.toggle('on', s.torque);
@@ -418,6 +446,7 @@ function render() {
     if (dragging !== i) sliders[i].value = (s.q_target[i] / D).toFixed(1);
   });
   poseArm(real, s.frames);
+  if (!framed && view.clientWidth > 0) fitCamera(s.frames);
   poseArm(ghost, s.target_frames);
   // gizmo follows the commanded tool pose unless the user is dragging it
   if (!teleDragging) {

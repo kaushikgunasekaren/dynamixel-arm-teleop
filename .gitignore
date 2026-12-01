@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 # CAD is shared by the project team and not published here
 CAD/
+demo/

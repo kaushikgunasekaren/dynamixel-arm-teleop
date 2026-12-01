@@ -8,6 +8,8 @@ Drag the end effector in a 3D view and the arm follows: the server solves invers
 kinematics on every update and streams speed-limited joint targets to the servos.
 The GUI can also be opened from a phone or another laptop on the same WiFi.
 
+**Live digital twin (no robot needed):** https://kaushikgunasekaren.github.io/projects/dynamixel-arm/twin/
+
 ## Features
 
 - **Teleoperation:** left-drag a gizmo on the tool tip to move or rotate it.
@@ -25,6 +27,9 @@ The GUI can also be opened from a phone or another laptop on the same WiFi.
 - **Wireless access (`--lan`):** serves the GUI on the local network.
   Other devices need a 6-digit access code; the laptop itself doesn't.
 - **Simulator (`--sim`)** for running everything with no hardware.
+- **Static digital twin (`export_demo.py`):** a server-free build of the GUI. The kinematics
+  and control loop are ported to JavaScript (`static/sim.js`, tested against the Python version),
+  so it can be hosted on any static site. It can't control a robot.
 
 ## Hardware
 
@@ -74,8 +79,10 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 | `server.py` | FastAPI + WebSocket server and the 50 Hz control loop |
 | `static/index.html` | Browser GUI (three.js) |
 | `dxl_setup.py` | ID/baud setup tool |
+| `static/sim.js` | In-browser digital twin: JS port of the kinematics + control loop, same message protocol as the server |
+| `export_demo.py` | Builds the static digital-twin site from the GUI and `robot_config.py` |
 | `firmware/usb_to_dynamixel/` | OpenRB-150 pass-through sketch (ROBOTIS, Apache 2.0) |
-| `tests/` | Kinematics tests: FK/IK round trips, Jacobian vs finite differences, tick conversion |
+| `tests/` | Kinematics tests (FK/IK round trips, Jacobian vs finite differences, tick conversion) and JS-vs-Python twin checks |
 
 ## Status
 
