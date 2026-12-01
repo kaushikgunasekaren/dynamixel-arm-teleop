@@ -9,6 +9,8 @@ Drag the end effector in a 3D view and the arm follows: the server solves invers
 kinematics on every update and streams speed-limited joint targets to the servos.
 The GUI can also be opened from a phone or another laptop on the same WiFi.
 
+**New here? Start with [HOW_TO_USE.md](HOW_TO_USE.md)** — wiring, servo setup, calibration, the GUI, and Isaac Lab training, step by step.
+
 **Live digital twin (no robot needed):** https://kaushikgunasekaren.github.io/projects/dynamixel-arm/twin/
 
 ## Features

@@ -5,6 +5,7 @@ the usb_to_dynamixel pass-through sketch.
   python dxl_setup.py scan                      # ping IDs 0-30 at every common baud
   python dxl_setup.py set-id  --baud 57600 1 3  # change ID 1 -> 3 (only ONE servo with ID 1 on the bus!)
   python dxl_setup.py set-baud --baud 57600 3   # set ID 3 to 1 Mbps (the project's bus speed)
+  python dxl_setup.py read                      # raw positions of the configured servos (for calibration)
 
 Changes are written to EEPROM, so they persist after power-off.
 
@@ -95,6 +96,27 @@ def set_baud(port, baud, i, new_baud):
     print(f"{name} ID {i}: baud -> {new_baud}: {'OK' if ok else 'not responding at new baud'}")
 
 
+def read(port):
+    """
+    Calibration helper: print the raw position of every servo in robot_config.SERVOS.
+    With torque off, pose the arm by hand in the CAD pose (the kinematic zero), run this,
+    and copy each printed zero_tick into robot_config.py.
+    """
+    p, ph = open_bus(port, cfg.BAUDRATE)
+    for s in cfg.SERVOS:
+        model, res, _ = ph.ping(p, s["id"])
+        if res != 0:
+            print(f"  ID {s['id']} {s['name']:16s} no response")
+            continue
+        if MODELS.get(model, ("",))[0].startswith("XM"):
+            raw, res, _ = ph.read4ByteTxRx(p, s["id"], 132)    # XM430 Present Position
+            raw = raw - (1 << 32) if raw & (1 << 31) else raw   # register is signed
+        else:
+            raw, res, _ = ph.read2ByteTxRx(p, s["id"], 37)      # XL-320 Present Position
+        print(f"  ID {s['id']} {s['name']:16s} raw {raw:5d}   ->  zero_tick={raw}")
+    p.closePort()
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default=cfg.PORT)
@@ -104,9 +126,12 @@ if __name__ == "__main__":
     s.add_argument("old", type=int); s.add_argument("new", type=int)
     s = sub.add_parser("set-baud"); s.add_argument("--baud", type=int, required=True, help="current baud")
     s.add_argument("id", type=int); s.add_argument("new_baud", type=int, nargs="?", default=cfg.BAUDRATE)
+    sub.add_parser("read")
     a = ap.parse_args()
     if a.cmd == "scan":
         scan(a.port, a.max_id)
+    elif a.cmd == "read":
+        read(a.port)
     elif a.cmd == "set-id":
         set_id(a.port, a.baud, a.old, a.new)
     else:
