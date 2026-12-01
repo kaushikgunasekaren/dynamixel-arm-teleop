@@ -1,7 +1,8 @@
 # Dynamixel Arm Teleop
 
-Browser-based control and teleoperation for a 6-servo robot arm built from
-4 × Dynamixel XM430-W350-T and 2 × XL-320 servos on a ROBOTIS OpenRB-150.
+Browser-based control and teleoperation for a 6-servo robot arm (5 joints + a gripper)
+built from 3 × Dynamixel XM430-W350-T and 3 × XL-320 servos on a ROBOTIS OpenRB-150.
+The robot model (joint axes, tool point and link meshes) is measured from the arm's CAD.
 RAS 455 final project at Arizona State University (in progress).
 
 Drag the end effector in a 3D view and the arm follows: the server solves inverse
@@ -17,7 +18,8 @@ The GUI can also be opened from a phone or another laptop on the same WiFi.
   you dragged it and keeps the orientation as close as possible. For a 5-DOF arm,
   this is the usual case.
 - **Joint sliders, Cartesian XYZ/RPY targets, and jog buttons** (world or tool axes).
-- **Live 3D view** of the measured arm plus a transparent copy of the arm at the target pose.
+- **Live 3D view** of the real CAD geometry (one mesh per link) at the measured pose, plus a
+  transparent copy of the arm at the target pose. **Gripper** open/close buttons and slider.
 - **Safety:** E-STOP button and space bar. Torque-off skips the position read and retries.
   Joint targets are clamped to limits, and the motion speed is limited server-side.
   Torque can't be enabled while any joint is outside its configured limits.
@@ -34,13 +36,22 @@ The GUI can also be opened from a phone or another laptop on the same WiFi.
 ## Hardware
 
 ```
-laptop ──USB──► OpenRB-150 (usb_to_dynamixel pass-through) ──TTL bus──► XM430 ×4 (12 V)
-                                                             └─adapter─► XL-320 ×2 (7.4 V buck)
+laptop ──USB──► OpenRB-150 (usb_to_dynamixel pass-through) ──TTL bus──► XM430 ×3 (12 V)
+                                                             └─adapter─► XL-320 ×3 (7.4 V buck)
 ```
 
 - The OpenRB-150 runs the ROBOTIS `usb_to_dynamixel` sketch (`firmware/`). The PC
   talks to the servos directly through the Dynamixel SDK.
-- All servos use Protocol 2.0 at 1 Mbps (the XL-320's maximum), with IDs 1–6 from base to tool.
+- All servos use Protocol 2.0 at 1 Mbps (the XL-320's maximum), with IDs 1–6 from base to tool:
+
+  | ID | Servo | Joint |
+  |---|---|---|
+  | 1 | XM430 | J1 base yaw (mounted upside down: horn bolted to the base) |
+  | 2 | XM430 | J2 shoulder |
+  | 3 | XM430 | J3 elbow |
+  | 4 | XL-320 | J4 forearm roll (axis along the forearm) |
+  | 5 | XL-320 | J5 wrist pitch |
+  | 6 | XL-320 | gripper jaw (not part of the IK chain) |
 - **The XL-320 is rated 7.4 V.** The OpenRB passes VIN (12 V) to every port, so the
   XL-320s get data and ground from the board and power from a separate buck converter.
 
@@ -73,7 +84,10 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 
 | File | Purpose |
 |---|---|
-| `robot_config.py` | Joint geometry (URDF-style origin + axis), servo IDs, zero offsets, limits |
+| `robot_config.py` | Joint geometry measured from the CAD (URDF-style origin + axis; zero = CAD pose), servo IDs, zero offsets, limits, gripper, tool point |
+| `tools/step_to_model.py` | Exports per-link meshes and mass properties from the STEP file (OpenCascade) |
+| `static/meshes/` | Link meshes (STL, metres, each in its joint frame) used by the GUI |
+| `model/mass_props.json` | Per-part volume and centre of mass, for the physics model |
 | `kinematics.py` | FK, geometric Jacobian, damped-least-squares IK with restarts, soft-orientation IK for teleop |
 | `dxl_bus.py` | Mixed XM430 / XL-320 bus driver, plus a simulated bus with the same API |
 | `server.py` | FastAPI + WebSocket server and the 50 Hz control loop |
@@ -86,8 +100,9 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 
 ## Status
 
-- Done: the servo bus, setup tooling, GUI, teleoperation and LAN access. Tested on all
-  six servos on a bench (unmounted) and in simulation.
-- Not done: the arm geometry in `robot_config.py` is still **placeholder** dimensions.
-  Next come the real CAD dimensions, zero-offset calibration after assembly, and
-  testing on the assembled arm.
+- Done: the servo bus, setup tooling, GUI, teleoperation and LAN access. Tested on
+  servos on a bench (unmounted) and in simulation. The kinematics now come from the CAD
+  (STEP): at zero, FK reproduces every joint axis and the fingertip point exactly.
+- Not done: zero-offset calibration after assembly (`zero_tick` / `direction` in
+  `robot_config.py`), real joint limits, testing on the assembled arm, and the Isaac Sim /
+  Isaac Lab model (URDF/USD built from the same meshes and joint data).

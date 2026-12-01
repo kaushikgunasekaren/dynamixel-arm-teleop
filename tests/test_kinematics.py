@@ -44,10 +44,18 @@ def test_jacobian_matches_finite_difference():
         assert np.allclose(rot_error(T0[:3, :3], T1[:3, :3]) / h, J[3:, i], atol=1e-5)
 
 
-def test_zero_pose_height():
-    # with every placeholder offset along +Z, the zero pose is a vertical stack
-    total = sum(j["origin_xyz"][2] for j in cfg.JOINTS) + cfg.TOOL_XYZ[2]
-    assert np.isclose(arm.fk(np.zeros(arm.n))[2, 3], total)
+def test_zero_pose_matches_cad():
+    # joint axis points and the fingertip centre measured from ARM.step (mm, CAD frame);
+    # the robot base frame sits 43.1 mm lower, at the bottom of the base bracket
+    cad = [(0, 0, 0), (0, 0, 41.6), (0, -155.6, 172.2), (0, -255.2, 53.5), (0, -278.3, 26.0),
+           (13.4, -357.1, 32.9)]
+    frames = arm.fk_all(np.zeros(arm.n))
+    for T, p in zip(frames, cad):
+        assert np.allclose(T[:3, 3] * 1000 - [0, 0, 43.1], p, atol=0.05)
+    assert np.allclose(frames[-1][:3, 2], [0, -1, 0])   # tool approaches along -Y
+    # the forearm roll axis is the elbow -> wrist line
+    d = np.subtract(cad[4], cad[2]); d /= np.linalg.norm(d)
+    assert np.allclose(d, cfg.JOINTS[3]["axis"], atol=1e-3)
 
 
 @pytest.mark.parametrize("trial", range(25))
@@ -68,7 +76,7 @@ def test_ik_unreachable_reports_failure():
     assert not ok
 
 
-@pytest.mark.parametrize("j", cfg.JOINTS, ids=lambda j: j["name"])
+@pytest.mark.parametrize("j", cfg.SERVOS, ids=lambda j: j["name"])
 def test_tick_roundtrip(j):
     for q in np.linspace(*j["limits"], 11):
         assert abs(tick_to_rad(rad_to_tick(q, j), j) - q) < 0.006  # < 1 tick
@@ -77,7 +85,7 @@ def test_tick_roundtrip(j):
 def test_ik_soft_reaches_position_when_pose_is_infeasible():
     # drag the tool sideways while demanding the home orientation; the exact pose
     # may not exist, but the position must be reached with orientation kept close
-    q = np.array(cfg.HOME)
+    q = np.array(cfg.HOME[:arm.n])
     T0 = arm.fk(q)
     for k in range(1, 31):
         T = T0.copy()
@@ -86,3 +94,23 @@ def test_ik_soft_reaches_position_when_pose_is_infeasible():
         assert ok, info
         assert info["pos_err"] < 5e-4
     assert info["rot_err"] < np.radians(10)
+
+
+def test_server_moves_in_simulation():
+    """Torque on + a joint command must move the simulated arm (guards the control loop)."""
+    import time
+    import server
+    from dxl_bus import SimBus
+    bus = SimBus(cfg.SERVOS)
+    bus.q = list(cfg.HOME)               # ints on purpose: the loop must cope
+    ctl = server.Controller(bus)
+    try:
+        ctl.set_torque(True)
+        goal = np.radians([20, -15, -20, 30, -25, -10])
+        ctl.speed_scale = 1.0
+        ctl.set_target(goal)
+        time.sleep(1.5)
+        assert ctl.last_error == ""
+        assert np.allclose(ctl.snapshot()["q"], goal, atol=np.radians(1))
+    finally:
+        ctl.close()

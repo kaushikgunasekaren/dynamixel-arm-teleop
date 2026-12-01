@@ -1,8 +1,25 @@
 """
 Local web server: browser GUI <-> WebSocket <-> kinematics <-> Dynamixel bus.
 
-Run:  .venv/bin/python server.py          (real robot on robot_config.PORT)
-      .venv/bin/python server.py --sim    (no hardware)
+Data flow
+---------
+  browser (static/index.html)
+     |  WebSocket /ws: JSON commands in ("joints", "teleop", "torque", ...),
+     |                 a "state" message out every 50 ms
+  server.py
+     |  handle(): turns a command into joint targets (running IK when needed)
+     |  Controller: a 50 Hz thread that walks the commanded position toward the target
+     |              at a limited speed and streams it to the servos
+  dxl_bus.py (real servos through the OpenRB-150) or SimBus (no hardware)
+
+Joint vector convention: [J1..J5, gripper]. The first arm.n (= 5) entries form the
+kinematic chain used for FK/IK; the last one is the gripper, which is commanded
+separately and never used to aim the tool.
+
+Run:  .venv/bin/python server.py           real robot on robot_config.PORT
+      .venv/bin/python server.py --sim     no hardware
+      .venv/bin/python server.py --lan     also reachable from phones/laptops on the network
+      .venv/bin/python server.py --bench   loose servos only: limits = full servo travel
 Then open http://localhost:8000
 """
 from __future__ import annotations
@@ -27,7 +44,19 @@ from dxl_bus import DxlBus, SimBus, BusError
 from kinematics import Arm, pose_to_T, T_to_pose
 
 ROOT = Path(__file__).parent
+# The arm's kinematic model (5 joints + tool point). Rebuilt in main() for --bench,
+# because bench mode widens the joint limits that the IK clamps to.
 arm = Arm(cfg.JOINTS, cfg.TOOL_XYZ, cfg.TOOL_RPY)
+
+
+def servo_limits():
+    """Lower/upper limits for the full servo vector: arm joints, then the gripper."""
+    return (np.array([s["limits"][0] for s in cfg.SERVOS]),
+            np.array([s["limits"][1] for s in cfg.SERVOS]))
+
+
+# Limits for every servo, used to clamp targets and to check before enabling torque
+LO, HI = servo_limits()
 
 
 class Controller:
@@ -35,30 +64,40 @@ class Controller:
 
     def __init__(self, bus):
         self.bus = bus
+        # Two locks: `lock` guards the shared state below (read by the web handlers),
+        # `bus_lock` makes sure only one thread talks on the serial port at a time.
         self.lock = threading.Lock()       # protects state
         self.bus_lock = threading.Lock()   # serialises serial-port access
-        self.q_meas = np.array(bus.read_positions())
+        # Three joint vectors (radians, [J1..J5, gripper]):
+        #   q_meas   - last positions read back from the servos
+        #   q_cmd    - what is being sent right now (moves toward q_target at a capped speed)
+        #   q_target - where the user/IK wants the arm to go
+        self.q_meas = np.array(bus.read_positions(), dtype=float)
         self.q_cmd = self.q_meas.copy()      # what we are sending right now
         self.q_target = self.q_meas.copy()   # where we are heading
-        self.torque_on = False
-        self.speed_scale = 0.5
-        self.status = bus.read_status()
-        self.last_error = ""
+        self.torque_on = False               # servos start limp; the user enables torque
+        self.speed_scale = 0.5               # GUI speed slider, fraction of MAX_JOINT_SPEED
+        self.status = bus.read_status()      # temperature/voltage/errors, refreshed ~1 Hz
+        self.last_error = ""                 # shown in the GUI's status pill
         self.running = True
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
 
     def _loop(self):
+        """The control loop: read positions, step toward the target, write goals."""
         dt = 1.0 / cfg.CONTROL_HZ
         n = 0
         while self.running:
             t0 = time.monotonic()
             try:
                 with self.bus_lock:
-                    q = np.array(self.bus.read_positions())
+                    q = np.array(self.bus.read_positions(), dtype=float)
                 with self.lock:
                     self.q_meas = q
                     if self.torque_on:
+                        # Move at most `step` radians per joint this tick. This is what
+                        # makes every motion smooth and speed-limited, however far the
+                        # target jumps (e.g. a fast drag of the teleop gizmo).
                         step = cfg.MAX_JOINT_SPEED * self.speed_scale * dt
                         self.q_cmd += np.clip(self.q_target - self.q_cmd, -step, step)
                         goal = self.q_cmd.copy()
@@ -74,63 +113,85 @@ class Controller:
                         self.status = self.bus.read_status()
                 self.last_error = ""
             except BusError as e:
+                # a missed packet etc.: report it and keep going on the next tick
                 self.last_error = str(e)
+            except Exception as e:  # never let the control thread die silently
+                self.last_error = f"control loop error: {e!r}"
             n += 1
+            # sleep for whatever is left of this tick so the loop runs at CONTROL_HZ
             time.sleep(max(0.0, dt - (time.monotonic() - t0)))
 
     # ---- commands
     def set_torque(self, on):
+        """Enable or disable torque on every servo (disable = the E-STOP path)."""
         if not on:  # E-stop path: no reads, just cut torque on every servo
             with self.bus_lock, self.lock:
-                self.torque_on = False
+                self.torque_on = False       # stop the loop writing goals first
                 self.bus.torque(False)
             return
         with self.bus_lock, self.lock:
-            q = np.array(self.bus.read_positions())
+            q = np.array(self.bus.read_positions(), dtype=float)
             if on:
-                bad = [f"{arm.names[i]} at {np.degrees(q[i]):.0f}°" for i in range(arm.n)
-                       if not arm.lo[i] - 1e-3 <= q[i] <= arm.hi[i] + 1e-3]
+                # Refuse if any joint is outside its configured range: enabling torque and
+                # then clamping the target would swing that joint a long way.
+                bad = [f"{s['name']} at {np.degrees(q[i]):.0f}°" for i, s in enumerate(cfg.SERVOS)
+                       if not LO[i] - 1e-3 <= q[i] <= HI[i] + 1e-3]
                 if bad:
                     raise BusError("Torque refused, outside joint limits (calibrate robot_config.py "
                                    "or move by hand): " + ", ".join(bad))
+            # hold exactly where the arm is, so turning torque on causes no motion
             self.q_meas, self.q_cmd, self.q_target = q, q.copy(), q.copy()
             self.bus.torque(on)
             self.torque_on = on
 
     def set_target(self, q):
-        q = np.clip(np.asarray(q, float), arm.lo, arm.hi)
+        """q may be the full servo vector or just the arm joints (gripper unchanged)."""
+        q = np.asarray(q, float)
         with self.lock:
-            self.q_target = q
-        return q
+            full = self.q_target.copy()
+            full[:len(q)] = q                         # overwrite only the joints given
+            self.q_target = np.clip(full, LO, HI)     # never aim outside the limits
+            return self.q_target.copy()
+
+    def set_gripper(self, value):
+        """Set only the gripper target (the entry right after the arm joints)."""
+        with self.lock:
+            self.q_target[arm.n] = np.clip(value, LO[arm.n], HI[arm.n])
 
     def stop(self):
+        """Stop where the arm is now: the target becomes the current command."""
         with self.lock:
             self.q_target = self.q_cmd.copy()
 
     def snapshot(self):
+        """The 'state' message sent to every GUI client 20 times a second."""
         with self.lock:
             q_meas, q_target = self.q_meas.copy(), self.q_target.copy()
-        frames = arm.fk_all(q_meas)
-        xyz, rpy = T_to_pose(frames[-1])
+        # FK of the measured pose (the solid arm in the 3D view) and of the target
+        # (the transparent copy). Only the arm joints go into FK, not the gripper.
+        frames = arm.fk_all(q_meas[:arm.n])
+        xyz, rpy = T_to_pose(frames[-1])     # last frame = tool centre point
         return dict(
             type="state",
             q=q_meas.tolist(), q_target=q_target.tolist(),
             frames=[f.tolist() for f in frames],
-            target_frames=[f.tolist() for f in arm.fk_all(q_target)],
+            target_frames=[f.tolist() for f in arm.fk_all(q_target[:arm.n])],
             tcp=dict(xyz=xyz.tolist(), rpy=rpy.tolist()),
             torque=self.torque_on, sim=self.bus.simulated,
             speed=self.speed_scale, status=self.status, error=self.last_error,
         )
 
     def close(self):
+        """Stop the loop and release the bus (the real bus turns torque off on close)."""
         self.running = False
         self.thread.join(timeout=1)
         self.bus.close()
 
 
+# ---------------------------------------------------------------------------- web app
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
-ctl: Controller | None = None
+ctl: Controller | None = None     # created in main() once the bus is up
 ACCESS_CODE: str | None = None   # set in --lan mode; required for non-local clients
 
 
@@ -139,25 +200,42 @@ def index():
     return FileResponse(ROOT / "static" / "index.html")
 
 
-@app.get("/api/config")
-def config():
+def gui_config():
+    """What the GUI needs: one entry per servo (sliders) plus the link meshes for the 3D view."""
+    g = cfg.GRIPPER
     return dict(
-        joints=[dict(name=j["name"], model=j["model"], id=j["id"], limits=j["limits"],
-                     axis=j["axis"]) for j in cfg.JOINTS],
+        # one slider per servo; `gripper` marks the jaw so the GUI can treat it differently
+        joints=[dict(name=s["name"], model=s["model"], id=s["id"], limits=s["limits"],
+                     gripper=s is g) for s in cfg.SERVOS],
+        n_arm=len(cfg.JOINTS),
+        # mesh file stems in static/meshes/; link i's mesh is drawn at joint i's FK frame,
+        # the finger at the hand frame * gripper origin * rotation about the gripper axis
+        meshes=dict(base=cfg.BASE_MESH, links=[j["mesh"] for j in cfg.JOINTS],
+                    gripper=dict(mesh=g["mesh"], origin_xyz=g["origin_xyz"], axis=g["axis"],
+                                 open=g["open"], closed=g["closed"])),
         home=cfg.HOME,
     )
 
 
+@app.get("/api/config")
+def config():
+    return gui_config()
+
+
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
+    """One GUI client: stream state to it and apply the commands it sends."""
     await sock.accept()
+    # In --lan mode anyone not on this machine must present the access code.
+    # Close code 4401 tells the page to show its access-code box.
     if ACCESS_CODE and sock.client.host not in ("127.0.0.1", "::1"):
         given = sock.query_params.get("code", "")
-        if not secrets.compare_digest(given, ACCESS_CODE):
+        if not secrets.compare_digest(given, ACCESS_CODE):   # constant-time comparison
             await sock.close(code=4401)   # page shows the access-code box
             return
 
     async def pump():
+        # push a fresh state 20 times a second, independently of incoming commands
         while True:
             await sock.send_text(json.dumps(ctl.snapshot()))
             await asyncio.sleep(0.05)
@@ -166,6 +244,8 @@ async def ws(sock: WebSocket):
     try:
         while True:
             msg = json.loads(await sock.receive_text())
+            # IK can take up to a few hundred ms (unreachable targets with restarts);
+            # run it in a worker thread so the state stream keeps flowing meanwhile
             reply = await asyncio.to_thread(handle, msg)
             if reply:
                 await sock.send_text(json.dumps(reply))
@@ -188,17 +268,23 @@ def handle(msg):
         elif kind == "speed":
             ctl.speed_scale = float(np.clip(msg["value"], 0.05, 1.0))
         elif kind == "joints":
+            # joint sliders / Zero button: direct joint-space target
             ctl.set_target(msg["q"])
         elif kind == "home":
             ctl.set_target(cfg.HOME)
+        elif kind == "gripper":
+            # either {"action": "open"|"close"} or {"value": radians}
+            g = cfg.GRIPPER
+            value = {"open": g["open"], "close": g["closed"]}.get(msg.get("action"), msg.get("value"))
+            ctl.set_gripper(float(value))
         elif kind == "teleop":
             # drag-the-end-effector: fast IK seeded from the current target so the
             # solution stays on the same branch and the arm follows smoothly
             with ctl.lock:
-                seed = ctl.q_target.copy()
+                seed = ctl.q_target[:arm.n].copy()
             T_goal = np.eye(4)
-            T_goal[:3, :3] = np.asarray(msg["R"], float)
-            T_goal[:3, 3] = msg["xyz"]
+            T_goal[:3, :3] = np.asarray(msg["R"], float)   # gizmo orientation (3x3)
+            T_goal[:3, 3] = msg["xyz"]                     # gizmo position (m)
             if msg.get("orientation", True):
                 # exact pose if possible, otherwise exact position + closest orientation
                 q, ok, info = arm.ik(T_goal, seed, restarts=0, max_iter=60,
@@ -207,17 +293,20 @@ def handle(msg):
                 if not ok:
                     q, ok, info = arm.ik_soft(T_goal, seed)
             else:
+                # "hold tool orientation" unticked: position only, the wrist may swing
                 q, ok, info = arm.ik(T_goal, seed, orientation=False, restarts=0,
                                      max_iter=60, pos_tol=5e-4)
                 exact = ok
             if ok:
                 ctl.set_target(q)
+            # the GUI colours the gizmo from this: yellow exact, blue approximate, red unreachable
             return dict(type="teleop", ok=ok, exact=exact, seq=msg.get("seq"),
                         rot_err=info.get("rot_err"))
         elif kind in ("pose", "jog"):
             with ctl.lock:
-                seed = ctl.q_target.copy()
+                seed = ctl.q_target[:arm.n].copy()
             if kind == "pose":
+                # Cartesian target typed into the GUI (metres, radians)
                 T_goal = pose_to_T(msg["xyz"], msg["rpy"])
             else:
                 # jog relative to the current target TCP; translation in world frame,
@@ -226,6 +315,8 @@ def handle(msg):
                 T_goal[:3, 3] += np.asarray(msg.get("dxyz", (0, 0, 0)), float)
                 T_goal = T_goal @ pose_to_T((0, 0, 0), msg.get("drpy", (0, 0, 0)))
             orient = bool(msg.get("orientation", True))
+            # jogs are small steps from a good seed, so no random restarts are needed;
+            # a typed pose may be far away, so allow 8 restarts to find a solution
             q, ok, info = arm.ik(T_goal, seed, orientation=orient,
                                  restarts=0 if kind == "jog" else 8)
             if ok:
@@ -234,11 +325,13 @@ def handle(msg):
         else:
             return dict(type="error", msg=f"unknown cmd {kind}")
     except (BusError, KeyError, ValueError) as e:
+        # e.g. torque refused, or a malformed message: show it in the GUI
         return dict(type="error", msg=str(e))
 
 
 def lan_ip():
     """This machine's address on the local network (no packets are sent)."""
+    # "Connecting" a UDP socket just picks the outgoing interface; nothing is transmitted.
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("10.255.255.255", 1))
@@ -262,26 +355,30 @@ def main():
                     help="loose servos on a bench: limits = full servo travel")
     a = ap.parse_args()
 
-    global arm, ACCESS_CODE
+    global arm, ACCESS_CODE, LO, HI
     if a.lan:
         ACCESS_CODE = a.code or f"{secrets.randbelow(10**6):06d}"
     if a.bench:
-        for j in cfg.JOINTS:
+        # Loose servos can't collide with anything, so allow their full travel.
+        # Never use this with the arm assembled.
+        for j in cfg.SERVOS:
             j["limits"] = (-np.pi, np.pi) if j["model"] == "XM430" else (-np.radians(150), np.radians(150))
         arm = Arm(cfg.JOINTS, cfg.TOOL_XYZ, cfg.TOOL_RPY)
+        LO, HI = servo_limits()
         print("BENCH MODE: joint limits = full servo travel. Do not use with the arm assembled.")
 
     if a.sim:
-        bus = SimBus(cfg.JOINTS)
-        bus.q = list(cfg.HOME)
+        bus = SimBus(cfg.SERVOS)
+        bus.q = [float(x) for x in cfg.HOME]      # start the simulated arm at home
     else:
-        bus = DxlBus(cfg.JOINTS, a.port, cfg.BAUDRATE, cfg.PROTOCOL)
+        bus = DxlBus(cfg.SERVOS, a.port, cfg.BAUDRATE, cfg.PROTOCOL)
+        # every configured servo must answer with the expected model before we start
         bad = {k: v for k, v in bus.ping_all().items() if not v[0]}
         if bad:
             for k, v in bad.items():
                 print(f"  {k}: {v[1]}")
             raise SystemExit("Some servos did not respond - check IDs, baud, power.")
-        bus.setup()
+        bus.setup()                               # operating mode, speed limits, torque off
     ctl = Controller(bus)
     print(f"Open http://localhost:{a.http_port}  ({'SIM' if a.sim else a.port})")
     if a.lan:
@@ -294,10 +391,11 @@ def main():
             if e.name == "uvicorn":
                 raise SystemExit("The web server requires uvicorn. Install it with: pip install uvicorn") from e
             raise
+        # 127.0.0.1 = this laptop only; 0.0.0.0 = every network interface (--lan)
         uvicorn.run(app, host="0.0.0.0" if a.lan else "127.0.0.1", port=a.http_port,
                     log_level="warning")
     finally:
-        ctl.close()
+        ctl.close()                               # always release the servos on exit
 
 
 if __name__ == "__main__":

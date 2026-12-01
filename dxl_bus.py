@@ -5,6 +5,16 @@ The two models have different control tables, so the XM servos use
 GroupSyncWrite/GroupSyncRead and the XL-320s use individual packets.
 All public methods take and return joint angles in radians (kinematic
 convention), using each joint's zero_tick and direction from robot_config.
+
+Hardware notes
+--------------
+* All servos share one half-duplex TTL line through the OpenRB-150, which runs the
+  ROBOTIS usb_to_dynamixel pass-through sketch (firmware/), so this code talks to the
+  servos directly. Everything runs at 1 Mbps, the XL-320's maximum.
+* XL-320s are powered from a separate 7.4 V buck converter, never from the 12 V bus.
+* Every servo that receives an ordinary write replies with a status packet. Goal
+  positions are therefore sent with SYNC writes, which servos never answer: unanswered
+  stray replies used to corrupt the following read (that is what broke torque-off once).
 """
 from __future__ import annotations
 
@@ -12,6 +22,7 @@ import math
 import time
 
 # ---- control tables ---------------------------------------------------------
+# register name -> (address, size in bytes), from the ROBOTIS e-manual for each model
 MODELS = {
     # XM430-W350 (X-series control table)
     "XM430": dict(
@@ -33,32 +44,41 @@ MODELS = {
     ),
 }
 
+# Servo-side speed caps. The server already limits speed; these are a second safety net.
 XM_PROFILE_VEL = 120   # x0.229 rpm ~ 27 rpm cap (safety; server interpolates anyway)
 XM_PROFILE_ACC = 30
 XL_MOVING_SPEED = 400  # x0.111 rpm ~ 44 rpm (0 would mean "no limit" on XL-320!)
 
 
 def rad_to_tick(q, j):
+    """Joint angle (rad, kinematic convention) -> raw servo position, clamped to its range."""
     m = MODELS[j["model"]]
+    # zero_tick = raw reading at q = 0; direction flips the sign if the servo is mounted reversed
     t = j["zero_tick"] + j["direction"] * q * m["ticks_per_rev"] / (2 * math.pi)
     return int(round(min(max(t, m["tick_min"]), m["tick_max"])))
 
 
 def tick_to_rad(t, j):
+    """Raw servo position -> joint angle (rad)."""
     m = MODELS[j["model"]]
     return j["direction"] * (t - j["zero_tick"]) * 2 * math.pi / m["ticks_per_rev"]
 
 
 def _signed32(v):
+    """The SDK returns 4-byte registers unsigned; present position can be negative."""
     return v - (1 << 32) if v & (1 << 31) else v
 
 
 class BusError(RuntimeError):
+    """Any communication failure (no reply, bad checksum, ...). The server reports these."""
     pass
 
 
 class DxlBus:
+    """The real servo bus. `joints` is robot_config.SERVOS (arm joints + gripper)."""
+
     def __init__(self, joints, port, baudrate, protocol=2.0):
+        # imported here so the simulator and the tests work without the SDK installed
         from dynamixel_sdk import PortHandler, PacketHandler, GroupSyncWrite, GroupSyncRead
         self.joints = joints
         self.port = PortHandler(port)
@@ -67,12 +87,15 @@ class DxlBus:
             raise BusError(f"Could not open {port}")
         if not self.port.setBaudRate(baudrate):
             raise BusError(f"Could not set baud {baudrate}")
+        # split the servos by model, since each model needs its own group packets
         self.xm = [j for j in joints if j["model"] == "XM430"]
         self.xl = [j for j in joints if j["model"] == "XL320"]
         xm = MODELS["XM430"]
+        # one sync write per model (different goal-position address and size)
         self.sw_xm = GroupSyncWrite(self.port, self.ph, *xm["GOAL_POS"])
         # Sync write gets no status reply, so no stray packets corrupt the next read
         self.sw_xl = GroupSyncWrite(self.port, self.ph, *MODELS["XL320"]["GOAL_POS"])
+        # one sync read for all XMs; XL-320s are read one by one (see read_positions)
         self.sr_xm = GroupSyncRead(self.port, self.ph, *xm["PRESENT_POS"])
         for j in self.xm:
             self.sr_xm.addParam(j["id"])
@@ -80,6 +103,7 @@ class DxlBus:
 
     # ---- low level
     def _write(self, j, reg, val):
+        """Write one register and wait for the servo's reply; raise BusError on failure."""
         addr, size = MODELS[j["model"]][reg]
         fn = {1: self.ph.write1ByteTxRx, 2: self.ph.write2ByteTxRx, 4: self.ph.write4ByteTxRx}[size]
         res, err = fn(self.port, j["id"], addr, int(val))
@@ -88,6 +112,7 @@ class DxlBus:
         return err
 
     def _read(self, j, reg):
+        """Read one register; raise BusError on failure."""
         addr, size = MODELS[j["model"]][reg]
         fn = {1: self.ph.read1ByteTxRx, 2: self.ph.read2ByteTxRx, 4: self.ph.read4ByteTxRx}[size]
         val, res, err = fn(self.port, j["id"], addr)
@@ -104,6 +129,7 @@ class DxlBus:
             if res != 0:
                 out[j["name"]] = (False, self.ph.getTxRxResult(res))
             elif model != MODELS[j["model"]]["model_number"]:
+                # e.g. an XM answering at an ID the config expects to be an XL-320
                 out[j["name"]] = (False, f"model number {model}, expected {j['model']}")
             else:
                 out[j["name"]] = (True, model)
@@ -127,6 +153,8 @@ class DxlBus:
             for j in self.joints:
                 self._write(j, "TORQUE_ENABLE", 1)
             return
+        # Torque off is the E-STOP, so one failing servo must not stop us from
+        # switching off the others: collect failures, flush the port, retry once.
         failed = []
         for attempt in range(2):
             failed = []
@@ -137,15 +165,17 @@ class DxlBus:
                     failed.append(str(e))
             if not failed:
                 return
-            self.port.clearPort()
+            self.port.clearPort()                     # drop any half-received garbage
         raise BusError("Torque OFF failed for: " + "; ".join(failed))
 
     def write_goals(self, q):
+        """Send goal positions (rad) for every servo: one sync write per model."""
         self.sw_xm.clearParam()
         for j, qi in zip(self.joints, q):
             if j["model"] != "XM430":
                 continue
             t = rad_to_tick(qi, j)
+            # 4-byte little-endian goal position
             self.sw_xm.addParam(j["id"], [t & 0xFF, (t >> 8) & 0xFF, (t >> 16) & 0xFF, (t >> 24) & 0xFF])
         if self.xm:
             res = self.sw_xm.txPacket()
@@ -155,16 +185,17 @@ class DxlBus:
         for j, qi in zip(self.joints, q):
             if j["model"] == "XL320":
                 t = rad_to_tick(qi, j)
-                self.sw_xl.addParam(j["id"], [t & 0xFF, (t >> 8) & 0xFF])
+                self.sw_xl.addParam(j["id"], [t & 0xFF, (t >> 8) & 0xFF])   # 2-byte goal
         if self.xl:
             res = self.sw_xl.txPacket()
             if res != 0:
                 raise BusError(f"sync write (XL-320): {self.ph.getTxRxResult(res)}")
 
     def read_positions(self):
+        """Present position of every servo (rad), in the order of `joints`."""
         q = [0.0] * len(self.joints)
         if self.xm:
-            res = self.sr_xm.txRxPacket()
+            res = self.sr_xm.txRxPacket()             # one round trip for all XMs
             if res != 0:
                 raise BusError(f"sync read: {self.ph.getTxRxResult(res)}")
         for i, j in enumerate(self.joints):
@@ -174,7 +205,7 @@ class DxlBus:
                     raise BusError(f"{j['name']} missing from sync read")
                 t = _signed32(self.sr_xm.getData(j["id"], addr, size))
             else:
-                t = self._read(j, "PRESENT_POS")
+                t = self._read(j, "PRESENT_POS")       # XL-320: individual read
             q[i] = tick_to_rad(t, j)
         return q
 
@@ -183,7 +214,7 @@ class DxlBus:
         out = []
         for j in self.joints:
             try:
-                v = self._read(j, "PRESENT_VOLT")
+                v = self._read(j, "PRESENT_VOLT")     # both models report 0.1 V units
                 out.append(dict(temp=self._read(j, "PRESENT_TEMP"),
                                 volt=v / 10.0,
                                 hw_error=self._read(j, "HW_ERROR")))
@@ -192,6 +223,7 @@ class DxlBus:
         return out
 
     def close(self):
+        """Turn torque off (so the arm is safe to handle) and release the port."""
         try:
             self.torque(False)
         finally:
@@ -204,9 +236,9 @@ class SimBus:
 
     def __init__(self, joints, *a, **k):
         self.joints = joints
-        self.q = [0.0] * len(joints)
+        self.q = [0.0] * len(joints)       # simulated positions (rad)
         self.goal = list(self.q)
-        self.on = False
+        self.on = False                    # torque state
         self._t = time.monotonic()
 
     def ping_all(self):
@@ -223,6 +255,8 @@ class SimBus:
         self.goal = [tick_to_rad(rad_to_tick(qi, j), j) for qi, j in zip(q, self.joints)]
 
     def read_positions(self):
+        # each call moves the simulated servos toward their goals at 3 rad/s
+        # (only while torque is on, like real servos)
         now = time.monotonic()
         dt, self._t = now - self._t, now
         if self.on:

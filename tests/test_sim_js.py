@@ -32,7 +32,7 @@ def run_js(body: str, data):
 def test_fk_and_jacobian_match_python():
     qs = np.random.default_rng(3).uniform(arm.lo, arm.hi, (20, arm.n))
     out = run_js("""
-      const a = new sim.Arm(data.cfg.joints, data.cfg.tool_xyz, data.cfg.tool_rpy);
+      const a = new sim.Arm(data.cfg.kin.joints, data.cfg.kin.tool_xyz, data.cfg.kin.tool_rpy);
       console.log(JSON.stringify(data.qs.map(q => [a.fk(q), a.jacobian(q)])));
     """, dict(cfg=demo_config(), qs=qs.tolist()))
     for q, (T, J) in zip(qs, out):
@@ -46,7 +46,7 @@ def test_ik_and_soft_ik_reach_targets():
     goals = [arm.fk(q).tolist() for q in qs]
     seeds = (qs + rng.normal(0, 0.3, qs.shape)).tolist()
     out = run_js("""
-      const a = new sim.Arm(data.cfg.joints, data.cfg.tool_xyz, data.cfg.tool_rpy);
+      const a = new sim.Arm(data.cfg.kin.joints, data.cfg.kin.tool_xyz, data.cfg.kin.tool_rpy);
       console.log(JSON.stringify(data.goals.map((T, i) => {
         const r = a.ik(T, data.seeds[i]); return [r.ok, r.q];
       })));
@@ -56,7 +56,7 @@ def test_ik_and_soft_ik_reach_targets():
         assert np.linalg.norm(arm.fk(q)[:3, 3] - np.array(T)[:3, 3]) < 1e-3
 
     # soft IK along a drag path where the exact orientation may be infeasible
-    q0 = np.array(cfg.HOME)
+    q0 = np.array(cfg.HOME[:arm.n])
     T0 = arm.fk(q0)
     path = []
     for k in range(1, 21):
@@ -64,7 +64,7 @@ def test_ik_and_soft_ik_reach_targets():
         T[:3, 3] += np.array([0, 0.06, -0.03]) * k / 20
         path.append(T.tolist())
     res = run_js("""
-      const a = new sim.Arm(data.cfg.joints, data.cfg.tool_xyz, data.cfg.tool_rpy);
+      const a = new sim.Arm(data.cfg.kin.joints, data.cfg.kin.tool_xyz, data.cfg.kin.tool_rpy);
       let q = data.q0; const out = [];
       for (const T of data.path) { const r = a.ikSoft(T, q); q = r.q; out.push([r.ok, r.info.pos_err]); }
       console.log(JSON.stringify(out));
@@ -78,17 +78,19 @@ def test_simsocket_protocol():
       const got = [];
       s.onmessage = e => { const m = JSON.parse(e.data); if (m.type !== 'state') got.push(m); };
       await new Promise(r => setTimeout(r, 20));
-      const T = s.arm.fk(s.target); T[1][3] += 0.02;
+      const T = s.arm.fk(s.target.slice(0, s.n)); T[1][3] -= 0.02;
       s.send(JSON.stringify({ cmd: 'speed', value: 1 }));
       s.send(JSON.stringify({ cmd: 'teleop', xyz: [T[0][3], T[1][3], T[2][3]],
                               R: T.slice(0, 3).map(r => r.slice(0, 3)), orientation: true, seq: 1 }));
       s.send(JSON.stringify({ cmd: 'pose', xyz: [2, 0, 0], rpy: [0, 0, 0] }));
+      s.send(JSON.stringify({ cmd: 'gripper', action: 'close' }));
       await new Promise(r => setTimeout(r, 1500));
       const tcp = s.snapshot().tcp.xyz;
       s.close();
-      console.log(JSON.stringify({ got, tcp, goal: [T[0][3], T[1][3], T[2][3]] }));
+      console.log(JSON.stringify({ got, tcp, goal: [T[0][3], T[1][3], T[2][3]], grip: s.snapshot().q[s.n] }));
     """, dict(cfg=demo_config()))
     tele, far = out["got"]
     assert tele["type"] == "teleop" and tele["ok"]
     assert far["type"] == "ik" and not far["ok"]          # 2 m away: unreachable
     assert np.linalg.norm(np.array(out["tcp"]) - out["goal"]) < 1e-3  # twin moved there
+    assert np.isclose(out["grip"], cfg.GRIPPER["closed"])               # gripper closed
