@@ -61,7 +61,7 @@ laptop ──USB──► OpenRB-150 (usb_to_dynamixel pass-through) ──TTL b
 
 ```bash
 python -m venv .venv
-.venv/bin/pip install fastapi "uvicorn[standard]" dynamixel-sdk pyserial numpy pytest
+.venv/bin/pip install fastapi "uvicorn[standard]" dynamixel-sdk pyserial numpy pytest bleak
 
 .venv/bin/python server.py --sim            # no hardware
 .venv/bin/python server.py                  # real arm on /dev/ttyACM0

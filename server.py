@@ -10,7 +10,8 @@ Data flow
      |  handle(): turns a command into joint targets (running IK when needed)
      |  Controller: a 50 Hz thread that walks the commanded position toward the target
      |              at a limited speed and streams it to the servos
-  dxl_bus.py (real servos through the OpenRB-150) or SimBus (no hardware)
+  dxl_bus.py (real servos through the OpenRB-150 over USB), ble_bus.py (the same servos
+  over Bluetooth via the XIAO ESP32-S3 bridge) or SimBus (no hardware)
 
 Joint vector convention: [J1..J5, gripper]. The first arm.n (= 5) entries form the
 kinematic chain used for FK/IK; the last one is the gripper, which is commanded
@@ -20,6 +21,8 @@ Run:  .venv/bin/python server.py           real robot on robot_config.PORT
       .venv/bin/python server.py --sim     no hardware
       .venv/bin/python server.py --lan     also reachable from phones/laptops on the network
       .venv/bin/python server.py --bench   loose servos only: limits = full servo travel
+      .venv/bin/python server.py --ble     drive the arm over Bluetooth (ESP32 "DXL-Arm")
+                                           instead of the USB cable; works in any browser
 Then open http://localhost:8000
 """
 from __future__ import annotations
@@ -351,6 +354,9 @@ def main():
     ap.add_argument("--lan", action="store_true",
                     help="serve on the local network (phones/other laptops); needs an access code")
     ap.add_argument("--code", help="access code for --lan (default: random 6 digits)")
+    ap.add_argument("--ble", action="store_true",
+                    help="talk to the arm over Bluetooth (XIAO ESP32-S3 bridge) instead of USB")
+    ap.add_argument("--ble-name", default="DXL-Arm", help="Bluetooth name of the bridge")
     ap.add_argument("--bench", action="store_true",
                     help="loose servos on a bench: limits = full servo travel")
     a = ap.parse_args()
@@ -366,12 +372,18 @@ def main():
         arm = Arm(cfg.JOINTS, cfg.TOOL_XYZ, cfg.TOOL_RPY)
         LO, HI = servo_limits()
         print("BENCH MODE: joint limits = full servo travel. Do not use with the arm assembled.")
+        if a.ble:
+            print("  (over Bluetooth the OpenRB firmware still clamps to its own joint limits)")
 
     if a.sim:
         bus = SimBus(cfg.SERVOS)
         bus.q = [float(x) for x in cfg.HOME]      # start the simulated arm at home
     else:
-        bus = DxlBus(cfg.SERVOS, a.port, cfg.BAUDRATE, cfg.PROTOCOL)
+        if a.ble:
+            from ble_bus import BleBus           # needs `bleak` (pip install bleak)
+            bus = BleBus(cfg.SERVOS, a.ble_name)
+        else:
+            bus = DxlBus(cfg.SERVOS, a.port, cfg.BAUDRATE, cfg.PROTOCOL)
         # every configured servo must answer with the expected model before we start
         bad = {k: v for k, v in bus.ping_all().items() if not v[0]}
         if bad:
@@ -380,7 +392,8 @@ def main():
             raise SystemExit("Some servos did not respond - check IDs, baud, power.")
         bus.setup()                               # operating mode, speed limits, torque off
     ctl = Controller(bus)
-    print(f"Open http://localhost:{a.http_port}  ({'SIM' if a.sim else a.port})")
+    print(f"Open http://localhost:{a.http_port}  "
+          f"({'SIM' if a.sim else 'Bluetooth ' + a.ble_name if a.ble else a.port})")
     if a.lan:
         print(f"On other devices (same WiFi): http://{lan_ip()}:{a.http_port}")
         print(f"Access code: {ACCESS_CODE}")

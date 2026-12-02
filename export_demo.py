@@ -1,7 +1,8 @@
 """
 Build a static, server-free copy of the GUI that runs the digital twin in the
 browser (static/sim.js). It can be hosted anywhere, e.g. GitHub Pages, and it
-cannot control a robot.
+cannot control a robot over the network, but its "Connect Bluetooth" button can drive the
+real arm through the XIAO ESP32-S3 bridge (static/ble.js) from a browser with Web Bluetooth.
 
   python export_demo.py                # writes ./demo/
   python export_demo.py path/to/out    # e.g. a folder in your website repo
@@ -41,7 +42,7 @@ def main(out: Path):
     (out / "static" / "vendor").mkdir(parents=True, exist_ok=True)
     (out / "static" / "meshes").mkdir(parents=True, exist_ok=True)
     # the browser-side files the page needs: twin logic, three.js, loaders, link meshes
-    for f in ["sim.js", "vendor/three.module.js", "vendor/OrbitControls.js", "vendor/TransformControls.js",
+    for f in ["sim.js", "ble.js", "vendor/three.module.js", "vendor/OrbitControls.js", "vendor/TransformControls.js",
               "vendor/STLLoader.js", *[f"meshes/{m.name}" for m in (ROOT / "static" / "meshes").glob("*.stl")]]:
         shutil.copy2(ROOT / "static" / f, out / "static" / f)
     (out / "demo-config.js").write_text(
@@ -57,6 +58,9 @@ def main(out: Path):
     sim_import = "import('./static/sim.js')"
     assert html.count(sim_import) == 1
     html = html.replace(sim_import, f"import('./static/sim.js?v={ver('static/sim.js')}')")
+    ble_import = "import('./static/ble.js')"
+    assert html.count(ble_import) == 1
+    html = html.replace(ble_import, f"import('./static/ble.js?v={ver('static/ble.js')}')")
     html = html.replace("<title>6-DOF Arm Control</title>", "<title>6-DOF Arm Digital Twin</title>")
     (out / "index.html").write_text(html)
     print(f"Demo written to {out}/ (open index.html through any static web server)")
