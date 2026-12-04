@@ -40,8 +40,14 @@ It is shared by the project team and kept out of this public repo until the team
 
 ## To do
 
-1. [ ] **Test on the assembled arm:** GUI teleop, then the Isaac reach policy (`isaac/run_policy.py`) with E-STOP ready.
-       The policy was trained with 0 = CAD pose; `run_policy.py` converts, but it has not run on the hardware yet.
+1. [ ] **Retrain the reach policy for the real limits. Do not run the current one on the arm.** It was trained
+       with the old placeholder limits (elbow to 130°) on targets in `isaac/dxl_reach.py`'s box
+       x −0.15..0.15, y −0.32..−0.12, z 0.05..0.30 m. With the measured limits (elbow stops at 69° from vertical)
+       most of that box is out of reach: 2 of 3 test targets are unreachable by IK, and through the bridge on
+       `server.py --sim` the policy stalls 17–19 cm from every target. Plan: rebuild the USD from the current URDF
+       (`tools/build_isaac_model.sh`, clear `model/usd` first), move the target box to the reachable region
+       (farther out and higher than now), start episodes at HOME, retrain (`isaac/train_reach.py`, ~10 min),
+       export, and set `POLICY_ZERO` in `isaac/run_policy.py` to the new default pose.
 2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
 3. [ ] **Bluetooth security:** the BLE bridge has no PIN/pairing — anyone in range can connect and move the arm.
        Add a pairing PIN or a command passphrase before demoing in public.
