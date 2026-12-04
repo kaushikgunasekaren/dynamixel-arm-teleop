@@ -17,6 +17,9 @@ Observation layout (24 numbers, must match isaac/dxl_reach.py; read from the tra
   | target position in the base frame (3) + target quaternion xyzw (4) | previous action (5) ]
 Action (5): joint target = default (0 = CAD pose) + 0.5 * action, for J1..J5.
 
+The policy was trained when joint 0 was the CAD pose. robot_config now puts 0 at the
+vertical pose, so angles are shifted by CAD_POSE on the way in and out.
+
 Needs: numpy and websockets (already in the project venv)
 """
 import argparse
@@ -30,6 +33,11 @@ import websockets
 ACTION_SCALE = 0.5         # dxl_reach.py: JointPositionActionCfg(scale=0.5, use_default_offset=True)
 POLICY_HZ = 30.0           # training: sim dt 1/120 s x decimation 4
 N_ARM = 5                  # actions only drive J1..J5; the gripper holds its position
+# the policy's joint 0 (its training default) is the CAD pose = robot_config.CAD_POSE
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+import robot_config as cfg
+POLICY_ZERO = np.array(cfg.CAD_POSE, dtype=np.float32)   # [J1..J5, gripper]
 
 
 class Policy:
@@ -75,7 +83,8 @@ async def run(args):
         while time.monotonic() < t_end:
             t0 = time.monotonic()
             state = await latest_state()
-            q = np.array(state["q"], dtype=np.float32)              # measured, rad, [J1..J5, gripper]
+            # measured, rad, [J1..J5, gripper], shifted so 0 = the CAD pose like in training
+            q = np.array(state["q"], dtype=np.float32) - POLICY_ZERO
             # joint velocity by finite difference (the server sends positions only). Positions come
             # in encoder steps (0.29 deg on an XL-320), so one step between samples looks like
             # 0.15 rad/s of motion; low-pass filter it or the policy reacts to that noise.
@@ -89,7 +98,8 @@ async def run(args):
             q_cmd = ACTION_SCALE * action                            # default joint pose is 0
             # exponential smoothing of the targets: removes the policy's step-to-step dither
             q_cmd_filt = q_cmd if q_cmd_filt is None else args.smooth * q_cmd_filt + (1 - args.smooth) * q_cmd
-            await ws.send(json.dumps({"cmd": "joints", "q": q_cmd_filt.tolist()}))
+            # back to robot_config's convention (0 = vertical) for the server
+            await ws.send(json.dumps({"cmd": "joints", "q": (q_cmd_filt + POLICY_ZERO[:N_ARM]).tolist()}))
             tcp = np.array(state["tcp"]["xyz"])
             log.append((t0 - t_start, np.linalg.norm(tcp - target)))
             print(f"\rtool {np.round(tcp * 1000, 1)} mm  distance to target {np.linalg.norm(tcp - target) * 1000:6.1f} mm", end="")

@@ -89,7 +89,7 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 
 | File | Purpose |
 |---|---|
-| `robot_config.py` | Joint geometry measured from the CAD (URDF-style origin + axis; zero = CAD pose), servo IDs, zero offsets, limits, gripper, tool point |
+| `robot_config.py` | Joint geometry measured from the CAD (URDF-style origin + axis; zero = arm vertical, HOME = CAD pose), servo IDs, zero offsets, limits, gripper, tool point |
 | `tools/step_to_model.py` | Exports per-link meshes and mass properties from the STEP file (OpenCascade) |
 | `static/meshes/` | Link meshes (STL, metres, each in its joint frame) used by the GUI |
 | `model/mass_props.json` | Per-part volume and centre of mass, for the physics model |

@@ -9,11 +9,18 @@ Layout (3 × XM430 + 3 × XL-320):
   J5 wrist pitch   XL-320 ID 5
   Gripper          XL-320 ID 6  (not part of the arm's kinematic chain)
 
-Kinematic zero = the CAD pose: with every joint at 0 the model matches the
-assembly exactly, so all joint frames are aligned with the base frame at zero.
+Kinematic zero = the arm pointing straight up (upper arm, forearm and hand in one
+vertical line). That is easy to set by eye, so it is the calibration pose.
+CAD_POSE is the pose drawn in CAD/ARM.step: shoulder +50 deg, elbow +90 deg, wrist
+-50 deg from vertical (HOME is close to it; see below). All joint frames are aligned with the
+base frame at CAD_POSE,
+which is the frame the link meshes, origin_xyz and axes were measured in; `origin_rpy`
+holds the fixed rotation from vertical to that frame, so at q = 0 each link is turned
+by origin_rpy and at q = CAD_POSE the rotations cancel and the model matches the CAD.
 `origin_xyz` is the offset from the previous joint's axis point to this one's
-(metres). `axis` is the joint's positive rotation direction in the base frame
-(right-hand rule), from which side each servo's horn faces in the CAD.
+(metres, in the parent link's CAD-aligned frame). `axis` is the joint's positive
+rotation direction in its own frame (right-hand rule), from which side each servo's
+horn faces in the CAD.
 Base frame: origin at the bottom of the base bracket, Z up, the arm reaches toward -Y.
 """
 import math
@@ -26,34 +33,44 @@ BAUDRATE = 1_000_000         # XL-320 max is 1 Mbps; set ALL servos to this
 PROTOCOL = 2.0
 
 # ---- Arm joints (base -> tool) ----------------------------------------------
-# zero_tick:  raw encoder value when the joint is at 0 (the CAD pose) - set by calibration
+# zero_tick:  raw encoder value when the joint is at 0 (arm vertical) - set by calibration
+#             (calibrated 2026-12-04 with the arm vertical; J1 and J3 horns refitted with the
+#             servo at centre. ID 2 has a servo-side Homing Offset of -38, included in its reading.
+#             Homing Offset is ignored by the XM430s on firmware v46 (IDs 1 and 3))
 # direction:  +1/-1 so the servo's positive rotation matches `axis` - set by calibration
-# limits:     joint range in radians (refine once the brackets' real clearances are known)
+# limits:     joint range in radians, measured from vertical. Placeholders shifted from the CAD-zero
+#             values and cut to what each servo can reach from its zero_tick (position mode:
+#             XM 0..4095, XL-320 0..1023). Refine on the arm, and re-check after the direction check.
 # mesh:       link geometry in this joint's frame, exported from the STEP file
 JOINTS = [
-    dict(name="J1 base yaw", model="XM430", id=1, zero_tick=2048, direction=+1,
-         limits=(-150 * DEG, 150 * DEG),
+    dict(name="J1 base yaw", model="XM430", id=1, zero_tick=2048, direction=+1,   # horn refitted at centre 2026-12-04
+         limits=(-150 * DEG, 150 * DEG),   # no hard stop: the base cable sets this (do not exceed +/-170)
          origin_xyz=(0.0, 0.0, 0.0431), origin_rpy=(0, 0, 0), axis=(0, 0, 1), mesh="link1"),
-    dict(name="J2 shoulder", model="XM430", id=2, zero_tick=2048, direction=+1,
-         limits=(-110 * DEG, 80 * DEG),
-         origin_xyz=(0.0, 0.0, 0.0416), origin_rpy=(0, 0, 0), axis=(1, 0, 0), mesh="link2"),
-    dict(name="J3 elbow", model="XM430", id=3, zero_tick=2048, direction=+1,
-         limits=(-130 * DEG, 100 * DEG),
-         origin_xyz=(0.0, -0.1556, 0.1306), origin_rpy=(0, 0, 0), axis=(1, 0, 0), mesh="link3"),
-    dict(name="J4 forearm roll", model="XL320", id=4, zero_tick=512, direction=+1,
-         limits=(-145 * DEG, 145 * DEG),
+    dict(name="J2 shoulder", model="XM430", id=2, zero_tick=2062, direction=+1,   # re-read 2026-12-04 (servo also has Homing Offset -38)
+         limits=(-67 * DEG, 68 * DEG),     # measured 2026-12-04: bracket meets the servo at about +/-73
+         origin_xyz=(0.0, 0.0, 0.0416), origin_rpy=(-50 * DEG, 0, 0),
+         axis=(1, 0, 0), mesh="link2"),   # upper arm leans 50 deg in CAD
+    dict(name="J3 elbow", model="XM430", id=3, zero_tick=2048, direction=-1,   # horn refitted at centre 2026-12-04
+         limits=(-94 * DEG, 69 * DEG),     # measured 2026-12-04: elbow bracket stops it at about +70
+         origin_xyz=(0.0, -0.1556, 0.1306), origin_rpy=(-90 * DEG, 0, 0),
+         axis=(1, 0, 0), mesh="link3"),   # elbow bent 90 deg in CAD
+    dict(name="J4 forearm roll", model="XL320", id=4, zero_tick=499, direction=+1,   # servo replaced; zero matched to the 3D model 2026-12-04
+         limits=(-87 * DEG, 96 * DEG),     # measured 2026-12-04 (ends at ticks 184 / 846 = -92 / +102)
          origin_xyz=(0.0, -0.0996, -0.1187), origin_rpy=(0, 0, 0),
          axis=(0, -0.642788, -0.766044), mesh="link4"),
-    dict(name="J5 wrist pitch", model="XL320", id=5, zero_tick=512, direction=+1,
-         limits=(-120 * DEG, 120 * DEG),
-         origin_xyz=(0.0, -0.0231, -0.0275), origin_rpy=(0, 0, 0), axis=(1, 0, 0), mesh="link5"),
+    dict(name="J5 wrist pitch", model="XL320", id=5, zero_tick=458, direction=+1,
+         limits=(-109 * DEG, 105 * DEG),   # measured 2026-12-04 (ends at -114 / +110)
+         origin_xyz=(0.0, -0.0231, -0.0275), origin_rpy=(50 * DEG, 0, 0),
+         axis=(1, 0, 0), mesh="link5"),   # hand bent 50 deg in CAD
 ]
 
 # Gripper jaw: hinged on the hand (link 5); moves the finger only, so it is not in the IK chain
-GRIPPER = dict(name="Gripper", model="XL320", id=6, zero_tick=512, direction=+1,
-               limits=(-60 * DEG, 30 * DEG),   # 0 = as drawn in CAD (26 mm open); refine on hardware
+GRIPPER = dict(name="Gripper", model="XL320", id=6, zero_tick=166, direction=+1,
+               # measured 2026-12-04: jaws touch at -22, fully open at +122 (0 is nearly closed;
+               # the CAD drew the jaw 26 mm open at 0, so the 3D finger is not exact)
+               limits=(-22 * DEG, 118 * DEG),
                origin_xyz=(0.0241, -0.0305, 0.0), origin_rpy=(0, 0, 0), axis=(0, 0, 1), mesh="finger",
-               open=0.0, closed=-25 * DEG)
+               open=110 * DEG, closed=-20 * DEG)   # closed stops just short of the jaws touching
 
 BASE_MESH = "base"
 
@@ -62,8 +79,13 @@ BASE_MESH = "base"
 TOOL_XYZ = (0.0134, -0.0788, 0.0069)
 TOOL_RPY = (math.pi / 2, 0, 0)
 
-# Home pose (arm joints + gripper, radians): the CAD pose
-HOME = [0, 0, 0, 0, 0, 0]
+# The CAD pose (arm joints + gripper, radians). Each entry undoes that joint's origin_rpy,
+# so FK(CAD_POSE) is exactly the CAD assembly. The reach policy was trained with this as 0.
+CAD_POSE = [0, 50 * DEG, 90 * DEG, 0, -50 * DEG, 0]
+
+# Home pose: like the CAD pose (gripper level, pointing forward), but the real elbow bracket
+# stops J3 at about 70 deg, so the elbow bends 65 instead of 90 and the wrist makes up the rest.
+HOME = [0, 50 * DEG, 65 * DEG, 0, -25 * DEG, 0]
 
 # ---- Motion -----------------------------------------------------------------
 MAX_JOINT_SPEED = 60 * DEG   # rad/s, the server-side trajectory limit

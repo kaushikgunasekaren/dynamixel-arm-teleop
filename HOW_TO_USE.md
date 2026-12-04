@@ -139,7 +139,7 @@ digital twin.)
 | **Enable / Disable torque** | Servos are limp until enabled. Controls are greyed out while torque is off. |
 | **E-STOP** (or **space bar**) | Cuts torque on every servo immediately. |
 | **Joint sliders** | Move one joint. The slider shows the target; the number on the right is the measured angle. |
-| **Home / Zero** | Go to the home pose / all joints 0 (the CAD pose). |
+| **Home / Zero** | Go to the home pose (the CAD pose) / all joints 0 (arm pointing straight up). |
 | **Open / Close gripper** | Gripper presets (set in `robot_config.py`, `GRIPPER["open"/"closed"]`). |
 | **Speed** | Caps how fast every joint moves (fraction of 60°/s). Start low on the real arm. |
 | **Stop** | Freeze at the current position. |
@@ -167,13 +167,17 @@ Before the servos are mounted, `--bench` lets every joint use its full travel:
 
 ## 8. Assemble and calibrate
 
-The software's joint angle **0 is the CAD pose** (the pose drawn in `CAD/ARM.step`). Each
+The software's joint angle **0 is the arm pointing straight up** (upper arm, forearm and
+hand in one vertical line); **Home** is the CAD pose (the pose drawn in `CAD/ARM.step`). Each
 servo needs to know which raw encoder value that is.
 
 1. **Center the servos before mounting the horns.** With the bench server running, press
    **Zero** (every servo goes to its center), then **Disable torque**. Mount each horn so
-   the joint is in its CAD position. That way each joint has travel on both sides.
-2. **Pose the assembled arm in the CAD pose** by hand, torque off.
+   the joint points straight up. That way each joint has travel on both sides.
+   An XM430 whose horn ended up off centre can be fixed without remounting: set its
+   **Homing Offset** (address 20, torque off) so it reads 2048 when vertical. The XL-320
+   has no homing offset, so remount its horn if it reads near 0 or 1023 when vertical.
+2. **Pose the assembled arm straight up** by hand, torque off.
 3. **Read the raw positions** (stop the server first, only one program can use the port):
    ```bash
    .venv/bin/python dxl_setup.py read

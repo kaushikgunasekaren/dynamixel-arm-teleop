@@ -61,7 +61,7 @@ def test_ik_and_soft_ik_reach_targets():
     path = []
     for k in range(1, 21):
         T = T0.copy()
-        T[:3, 3] += np.array([0, 0.06, -0.03]) * k / 20
+        T[:3, 3] += np.array([0.06, 0, -0.03]) * k / 20   # sideways and down
         path.append(T.tolist())
     res = run_js("""
       const a = new sim.Arm(data.cfg.kin.joints, data.cfg.kin.tool_xyz, data.cfg.kin.tool_rpy);

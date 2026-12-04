@@ -17,11 +17,11 @@
  *   XIAO GND               --  OpenRB GND
  *   (power the XIAO from its own USB-C, never from the OpenRB's 12 V)
  *
- * Commands (one per line, case-insensitive, angles in degrees, 0 = CAD pose):
+ * Commands (one per line, case-insensitive, angles in degrees, 0 = arm pointing straight up):
  *   J <id> <deg>          move one servo (ID 1-6)
  *   P <d1> ... <d6>       move all six servos at once
  *   G OPEN | G CLOSE      gripper presets
- *   HOME                  all servos to 0 (the CAD pose)
+ *   HOME                  all servos to HOME_DEG (robot_config.HOME, close to the CAD pose)
  *   T 1 | T 0             torque on / off for all servos (T 0 lets the arm go limp!)
  *   S <deg_per_s>         motion speed for following moves (default 40)
  *   R                     read all positions -> "POS d1 d2 d3 d4 d5 d6"
@@ -72,23 +72,26 @@ struct Joint {
   const char  *name;
   uint8_t      id;
   const Model *model;
-  int32_t      zeroTick;   // raw tick at 0 deg (the CAD pose)
+  int32_t      zeroTick;   // raw tick at 0 deg (arm vertical)
   int8_t       direction;  // +1 / -1
   float        minDeg, maxDeg;
 };
 
 // Mirrors robot_config.py: JOINTS + GRIPPER (ID order 1..6)
 Joint JOINTS[] = {
-  {"J1 base yaw",     1, &MODEL_XM430, 2048, +1, -150, 150},
-  {"J2 shoulder",     2, &MODEL_XM430, 2048, +1, -110,  80},
-  {"J3 elbow",        3, &MODEL_XM430, 2048, +1, -130, 100},
-  {"J4 forearm roll", 4, &MODEL_XL320,  512, +1, -145, 145},
-  {"J5 wrist pitch",  5, &MODEL_XL320,  512, +1, -120, 120},
-  {"Gripper",         6, &MODEL_XL320,  512, +1,  -60,  30},
+  {"J1 base yaw",     1, &MODEL_XM430, 2048, +1, -150, 150},   // cable limit
+  {"J2 shoulder",     2, &MODEL_XM430, 2062, +1,  -67,  68},
+  {"J3 elbow",        3, &MODEL_XM430, 2048, -1,  -94,  69},
+  {"J4 forearm roll", 4, &MODEL_XL320,  499, +1,  -87,  96},
+  {"J5 wrist pitch",  5, &MODEL_XL320,  458, +1, -109, 105},
+  {"Gripper",         6, &MODEL_XL320,  166, +1,  -22, 118},
 };
+// robot_config.HOME in degrees, measured from vertical (ID order 1..6): like the CAD pose,
+// but the elbow bracket stops J3 at ~70 deg, so elbow 65 and the wrist makes up the rest
+const float HOME_DEG[] = {0, 50, 65, 0, -25, 0};
 const int N_JOINTS = sizeof(JOINTS) / sizeof(JOINTS[0]);
-const float GRIPPER_OPEN_DEG  = 0;     // robot_config.GRIPPER["open"]
-const float GRIPPER_CLOSE_DEG = -25;   // robot_config.GRIPPER["closed"]
+const float GRIPPER_OPEN_DEG  = 110;   // robot_config.GRIPPER["open"]
+const float GRIPPER_CLOSE_DEG = -20;   // robot_config.GRIPPER["closed"]
 
 Dynamixel2Arduino dxl(DXL_BUS);
 
@@ -222,7 +225,7 @@ void handleCommand(String line) {
   } else if (cmd == "P" && n == 1 + N_JOINTS) {
     for (int i = 0; i < N_JOINTS; i++) ok &= moveJoint(JOINTS[i], w[1 + i].toFloat());
   } else if (cmd == "HOME" && n == 1) {
-    for (int i = 0; i < N_JOINTS; i++) ok &= moveJoint(JOINTS[i], 0);
+    for (int i = 0; i < N_JOINTS; i++) ok &= moveJoint(JOINTS[i], HOME_DEG[i]);
   } else if (cmd == "G" && n == 2 && (w[1] == "OPEN" || w[1] == "CLOSE")) {
     ok = moveJoint(*findJoint(6), w[1] == "OPEN" ? GRIPPER_OPEN_DEG : GRIPPER_CLOSE_DEG);
   } else if (cmd == "T" && n == 2) {

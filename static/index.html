@@ -96,7 +96,7 @@
       <h2>Motion</h2>
       <div class="row" style="margin-top:0">
         <button id="home">Home</button>
-        <button id="zero" title="CAD pose">Zero</button>
+        <button id="zero" title="All joints 0: arm pointing straight up">Zero</button>
         <button id="gopen">Open gripper</button>
         <button id="gclose">Close gripper</button>
         <button id="stop">Stop</button>
@@ -301,7 +301,7 @@ const meas = [...jointsEl.querySelectorAll('.meas')];
 $('torque').onclick = () => send({ cmd: 'torque', on: !state?.torque });
 $('estop').onclick = () => send({ cmd: 'estop' });
 $('home').onclick = () => send({ cmd: 'home' });
-$('zero').onclick = () => send({ cmd: 'joints', q: Array(N).fill(0) });   // 0 = the CAD pose
+$('zero').onclick = () => send({ cmd: 'joints', q: Array(N).fill(0) });   // 0 = arm pointing straight up
 $('gopen').onclick = () => send({ cmd: 'gripper', action: 'open' });
 $('gclose').onclick = () => send({ cmd: 'gripper', action: 'close' });
 $('stop').onclick = () => send({ cmd: 'stop' });

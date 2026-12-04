@@ -5,7 +5,7 @@ USB cable, with the same API as dxl_bus.DxlBus, so server.py runs unchanged on t
   laptop (server.py --ble) --BLE--> XIAO "DXL-Arm" --UART--> OpenRB-150 --> servos
 
 The OpenRB runs firmware/openrb_ble_bridge, which speaks a small text protocol
-(angles in degrees, 0 = CAD pose; see that sketch for the full list):
+(angles in degrees, 0 = arm vertical; see that sketch for the full list):
   Q d1..d6   stream goal positions (no reply)      R -> "POS d1..d6"
   T 1 / T 0  torque on / off                       D -> "DIAG t,v,e ..." (diagnostics)
   PING -> "PONG"

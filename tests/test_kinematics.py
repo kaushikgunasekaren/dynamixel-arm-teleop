@@ -14,7 +14,14 @@ rng = np.random.default_rng(1)
 
 
 def rand_q():
-    return rng.uniform(arm.lo * 0.9, arm.hi * 0.9)
+    # random pose inside the limits, avoiding the two singularities near the vertical zero
+    # pose, where IK is ill-conditioned by nature: the fully stretched elbow (q3 = 0) and
+    # the forearm roll axis lining up with the base yaw axis (forearm near vertical)
+    while True:
+        q = rng.uniform(arm.lo * 0.9, arm.hi * 0.9)
+        roll_axis = arm.fk_all(q)[3][:3, :3] @ arm.axes[3]
+        if abs(q[2]) > np.radians(10) and abs(roll_axis[2]) < np.cos(np.radians(20)):
+            return q
 
 
 def test_rpy_roundtrip():
@@ -44,18 +51,35 @@ def test_jacobian_matches_finite_difference():
         assert np.allclose(rot_error(T0[:3, :3], T1[:3, :3]) / h, J[3:, i], atol=1e-5)
 
 
-def test_zero_pose_matches_cad():
+def test_cad_pose_matches_cad():
     # joint axis points and the fingertip centre measured from ARM.step (mm, CAD frame);
     # the robot base frame sits 43.1 mm lower, at the bottom of the base bracket
     cad = [(0, 0, 0), (0, 0, 41.6), (0, -155.6, 172.2), (0, -255.2, 53.5), (0, -278.3, 26.0),
            (13.4, -357.1, 32.9)]
-    frames = arm.fk_all(np.zeros(arm.n))
+    frames = arm.fk_all(np.array(cfg.CAD_POSE[:arm.n]))
     for T, p in zip(frames, cad):
         assert np.allclose(T[:3, 3] * 1000 - [0, 0, 43.1], p, atol=0.05)
     assert np.allclose(frames[-1][:3, 2], [0, -1, 0])   # tool approaches along -Y
     # the forearm roll axis is the elbow -> wrist line
     d = np.subtract(cad[4], cad[2]); d /= np.linalg.norm(d)
     assert np.allclose(d, cfg.JOINTS[3]["axis"], atol=1e-3)
+
+
+def test_home_keeps_the_gripper_level():
+    # HOME bends the elbow less than the CAD (bracket limit) but must still point the tool
+    # straight forward like the CAD pose, and lie inside the joint limits
+    T = arm.fk(np.array(cfg.HOME[:arm.n]))
+    assert np.allclose(T[:3, 2], [0, -1, 0], atol=1e-6)
+    assert np.all(np.array(cfg.HOME[:arm.n]) >= arm.lo) and np.all(np.array(cfg.HOME[:arm.n]) <= arm.hi)
+
+
+def test_zero_pose_is_vertical():
+    # q = 0 is the calibration pose: every joint and the tool point on the Z axis, tool up
+    frames = arm.fk_all(np.zeros(arm.n))
+    for T in frames[:-1]:
+        assert np.allclose(T[:2, 3], 0, atol=1e-4)   # CAD offsets are rounded to 0.1 mm
+    assert np.allclose(frames[-1][:3, 2], [0, 0, 1])
+    assert all(np.diff([T[2, 3] for T in frames[:-1]]) > 0)   # stacked upward
 
 
 @pytest.mark.parametrize("trial", range(25))
@@ -89,7 +113,7 @@ def test_ik_soft_reaches_position_when_pose_is_infeasible():
     T0 = arm.fk(q)
     for k in range(1, 31):
         T = T0.copy()
-        T[:3, 3] += np.array([0, 0.06, -0.03]) * k / 30
+        T[:3, 3] += np.array([0.06, 0, -0.03]) * k / 30   # sideways and down
         q, ok, info = arm.ik_soft(T, q)
         assert ok, info
         assert info["pos_err"] < 5e-4
@@ -106,7 +130,7 @@ def test_server_moves_in_simulation():
     ctl = server.Controller(bus)
     try:
         ctl.set_torque(True)
-        goal = np.radians([20, -15, -20, 30, -25, -10])
+        goal = np.array(cfg.HOME) + np.radians([20, -15, -20, 30, -25, -10])   # small moves from home
         ctl.speed_scale = 1.0
         ctl.set_target(goal)
         time.sleep(1.5)

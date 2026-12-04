@@ -1,11 +1,9 @@
-# Status and remaining work (as of 2026-12-03)
+# Status and remaining work (as of 2026-12-04)
 
 > **Disclaimer:** this is a work-in-progress RAS 455 final project. The software stack
 > (GUI, kinematics, servo driver, Bluetooth bridge, Isaac Sim model and reinforcement-learning
-> policy) runs in simulation and on loose servos on a bench, but **it has not yet been run on
-> the assembled arm.** Calibration values in `robot_config.py` (`zero_tick`, `direction`,
-> `limits`) are placeholders until the steps below are done. Do not run the real arm without
-> `--bench` limits or a hand on the E-STOP until calibration is finished.
+> policy) has been calibrated on the assembled arm, but only the GUI and Home have been run on
+> it so far. Keep a hand on the 12 V supply while torque is on.
 
 ## What is in this repo
 
@@ -28,30 +26,27 @@ It is shared by the project team and kept out of this public repo until the team
 ## Done
 
 - [x] Mixed XM430 / XL-320 bus driver, ID/baud setup tool; full bus (IDs 1–6 @ 1 Mbps) verified on the replacement OpenRB-150
-- [x] Kinematics measured from the CAD STEP (FK reproduces every joint axis and the fingertip at zero); DLS IK
+- [x] Kinematics measured from the CAD STEP (FK reproduces every joint axis and the fingertip at the CAD pose); DLS IK
 - [x] Browser GUI, teleop gizmo, LAN mode with access code, simulator, static digital twin
 - [x] Bluetooth bridge (XIAO ESP32-S3 BLE NUS → OpenRB Serial3) verified end to end on the bench
 - [x] URDF → USD for Isaac Sim; sim tracks within 0.6°, sim tool point matches `kinematics.py`
 - [x] PPO reach-and-hold policy trained in Isaac Lab (median 4–6 mm hold error in sim) and runnable through `server.py`
 
-## To do — tomorrow morning (2026-12-04)
+- [x] Arm assembled and calibrated (2026-12-04): joint 0 = arm pointing straight up, HOME = display pose
+      close to the CAD pose (the elbow bracket stops J3 at ~70°, so HOME bends it 65°)
+- [x] Joint directions checked (J3 reversed) and joint limits measured on the assembled arm
+- [x] OpenRB firmware re-flashed with the new zeros, limits and HOME
+- [x] Home tested on the real arm
 
-1. [ ] **Assemble the arm.** Servos are centred (XM 2048, XL 512): mount every horn in the CAD pose without
-       rotating the shafts. Wait for/confirm the teammate's final CAD first.
-2. [ ] **Calibrate** (HOW_TO_USE.md §8): pose arm in CAD pose, torque off, `.venv/bin/python dxl_setup.py read`,
-       copy each `zero_tick` into `robot_config.py` (`JOINTS` and `GRIPPER`).
-3. [ ] **Check joint directions** at low speed; set `direction = -1` where a joint moves opposite to the 3D view.
-4. [ ] **Set real joint limits** (`limits` in radians) where brackets collide.
-5. [ ] **Sync the OpenRB BLE firmware** — `firmware/openrb_ble_bridge` keeps its own copy of `zero_tick`/limits;
-       copy the new values in and re-flash (`arduino-cli`, FQBN `OpenRB-150:samd:OpenRB-150`).
-6. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
-7. [ ] **Bluetooth security:** the BLE bridge has no PIN/pairing — anyone in range can connect and move the arm.
+## To do
+
+1. [ ] **Test on the assembled arm:** GUI teleop, then the Isaac reach policy (`isaac/run_policy.py`) with E-STOP ready.
+       The policy was trained with 0 = CAD pose; `run_policy.py` converts, but it has not run on the hardware yet.
+2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
+3. [ ] **Bluetooth security:** the BLE bridge has no PIN/pairing — anyone in range can connect and move the arm.
        Add a pairing PIN or a command passphrase before demoing in public.
-8. [ ] **Test on the assembled arm:** GUI teleop first, then the Isaac reach policy (`isaac/run_policy.py`)
-       with E-STOP ready.
-9. [ ] **Regenerate the website twin** after `robot_config.py` changes:
-       `.venv/bin/python export_demo.py ~/Projects/kaushikgunasekaren.github.io/projects/dynamixel-arm/twin`,
-       then push the site and update its Status section.
+4. [ ] **Website twin:** regenerated locally; push the site and update its Status section.
+5. [ ] Rebuild the Isaac USD from the new URDF and retrain the policy in the new joint convention.
 
 ## Later / nice to have
 
