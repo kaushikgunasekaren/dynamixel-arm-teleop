@@ -1,5 +1,8 @@
 # Dynamixel Arm Teleop
 
+> **⚠️ Work in progress:** runs in simulation and on bench servos, but the arm is not yet assembled or
+> calibrated. See **[TODO.md](TODO.md)** for what is done and what still needs to be completed.
+
 Browser-based control and teleoperation for a 6-servo robot arm (5 joints + a gripper)
 built from 3 × Dynamixel XM430-W350-T and 3 × XL-320 servos on a ROBOTIS OpenRB-150.
 The robot model (joint axes, tool point and link meshes) is measured from the arm's CAD.
@@ -96,6 +99,7 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 | `isaac/arm_cfg.py`, `isaac/check_sim.py` | Isaac Lab `ArticulationCfg` and a sim-vs-FK check (see `isaac/README.md`) |
 | `isaac/dxl_reach.py`, `isaac/train_reach.py`, `isaac/export_policy.py`, `isaac/run_policy.py` | Reach task, training launcher, policy export, and the sim2real bridge that runs the policy through `server.py` |
 | `model/reach_policy.npz` | Trained reach policy (NumPy weights) |
+| `training/reach_run_2026-12-01/` | The full Isaac Lab PPO run: checkpoints, TensorBoard log, env/agent params, ONNX/TorchScript export |
 | `kinematics.py` | FK, geometric Jacobian, damped-least-squares IK with restarts, soft-orientation IK for teleop |
 | `dxl_bus.py` | Mixed XM430 / XL-320 bus driver, plus a simulated bus with the same API |
 | `server.py` | FastAPI + WebSocket server and the 50 Hz control loop |
@@ -107,6 +111,8 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 | `tests/` | Kinematics tests (FK/IK round trips, Jacobian vs finite differences, tick conversion) and JS-vs-Python twin checks |
 
 ## Status
+
+Full checklist: [TODO.md](TODO.md).
 
 - Done: the servo bus, setup tooling, GUI, teleoperation and LAN access. Tested on
   servos on a bench (unmounted) and in simulation. The kinematics now come from the CAD
