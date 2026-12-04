@@ -14,6 +14,8 @@ The GUI can also be opened from a phone or another laptop on the same WiFi.
 
 **New here? Start with [HOW_TO_USE.md](HOW_TO_USE.md)** — wiring, servo setup, calibration, the GUI, and Isaac Lab training, step by step.
 
+**Just need to drive the arm?** [PRESENTATION.md](PRESENTATION.md) is a short step-by-step for running it from your own laptop.
+
 **Live digital twin (no robot needed):** https://kaushikgunasekaren.github.io/projects/dynamixel-arm/twin/
 
 ## Features
