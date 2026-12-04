@@ -51,7 +51,7 @@ It is shared by the project team and kept out of this public repo until the team
        with E-STOP ready.
 9. [ ] **Regenerate the website twin** after `robot_config.py` changes:
        `.venv/bin/python export_demo.py ~/Projects/kaushikgunasekaren.github.io/projects/dynamixel-arm/twin`,
-       then push the site (its Bluetooth commit is still local) and update the site's Status section.
+       then push the site and update its Status section.
 
 ## Later / nice to have
 
