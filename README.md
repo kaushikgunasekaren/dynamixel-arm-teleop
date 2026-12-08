@@ -107,7 +107,7 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 | `isaac/arm_cfg.py`, `isaac/check_sim.py` | Isaac Lab `ArticulationCfg` and a sim-vs-FK check (see `isaac/README.md`) |
 | `isaac/dxl_reach.py`, `isaac/train_reach.py`, `isaac/export_policy.py`, `isaac/run_policy.py` | Reach task, training launcher, policy export, and the sim2real bridge that runs the policy through `server.py` |
 | `model/reach_policy.npz` | Trained reach policy (NumPy weights) |
-| `training/reach_run_2026-12-07/` | The current policy's full Isaac Lab PPO run (measured joint limits, starts at HOME): checkpoints, TensorBoard log, env/agent params |
+| `training/reach_run_2026-12-07b/` | The current policy's full Isaac Lab PPO run (reassembled arm, starts at HOME): checkpoints, TensorBoard log, env/agent params. Older runs: `reach_run_2026-12-07/` (before the reassembly), `reach_run_2026-12-01/` (first policy) |
 | `training/reach_run_2026-12-01/` | The first run (placeholder limits, CAD-pose zero; superseded): checkpoints, TensorBoard log, env/agent params, ONNX/TorchScript export |
 | `kinematics.py` | FK, geometric Jacobian, damped-least-squares IK with restarts, soft-orientation IK for teleop |
 | `dxl_bus.py` | Mixed XM430 / XL-320 bus driver, plus a simulated bus with the same API |

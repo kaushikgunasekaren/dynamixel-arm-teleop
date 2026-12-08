@@ -126,8 +126,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (1, 0, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -150
-            float physics:upperLimit = 150
+            float physics:lowerLimit = -90
+            float physics:upperLimit = 90
             custom float urdf:limit:effort = 4.1
         }
 
@@ -150,8 +150,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (0.9063078, -0.4226182, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -67
-            float physics:upperLimit = 68
+            float physics:lowerLimit = -91
+            float physics:upperLimit = 67
             custom float urdf:limit:effort = 4.1
         }
 
@@ -174,8 +174,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (-0.70710677, 0.70710677, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -94
-            float physics:upperLimit = 69
+            float physics:lowerLimit = -92
+            float physics:upperLimit = 67
             custom float urdf:limit:effort = 4.1
         }
 
@@ -196,10 +196,10 @@ over "dxl_arm"
             append rel physics:body1 = </dxl_arm/Geometry/base/link1/link2/link3/link4>
             point3f physics:localPos0 = (0, -0.0996, -0.1187)
             point3f physics:localPos1 = (0, 0, 0)
-            quatf physics:localRot0 = (0.70710677, 0, 0.541675, -0.45451978)
-            quatf physics:localRot1 = (0.70710677, 0, 0.541675, -0.45451978)
-            float physics:lowerLimit = -87
-            float physics:upperLimit = 96
+            quatf physics:localRot0 = (5.6121774e-14, 0.70710677, -0.45451948, -0.5416752)
+            quatf physics:localRot1 = (0.70710677, 0, 0.5416752, -0.4545195)
+            float physics:lowerLimit = -105
+            float physics:upperLimit = 142
             custom float urdf:limit:effort = 0.39
         }
 
@@ -220,10 +220,10 @@ over "dxl_arm"
             append rel physics:body1 = </dxl_arm/Geometry/base/link1/link2/link3/link4/link5>
             point3f physics:localPos0 = (0, -0.0231, -0.0275)
             point3f physics:localPos1 = (0, 0, 0)
-            quatf physics:localRot0 = (0.9063078, 0.4226182, 0, 0)
+            quatf physics:localRot0 = (0.9063078, 0.4226182, -1.4790427e-16, 1.6041593e-16)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -109
-            float physics:upperLimit = 105
+            float physics:lowerLimit = -120
+            float physics:upperLimit = 109
             custom float urdf:limit:effort = 0.39
         }
 
@@ -242,12 +242,12 @@ over "dxl_arm"
             append rel physics:body0 = </dxl_arm/Geometry/base/link1/link2/link3/link4/link5>
             custom rel physics:body1
             append rel physics:body1 = </dxl_arm/Geometry/base/link1/link2/link3/link4/link5/finger>
-            point3f physics:localPos0 = (0.0241, -0.0305, 6.7762636e-21)
+            point3f physics:localPos0 = (0.0241, -0.0305, 0)
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (1, 0, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
             float physics:lowerLimit = -22
-            float physics:upperLimit = 118
+            float physics:upperLimit = 147
             custom float urdf:limit:effort = 0.39
         }
 
@@ -259,7 +259,7 @@ over "dxl_arm"
             append rel physics:body1 = </dxl_arm/Geometry/base/link1/link2/link3/link4/link5/tcp>
             point3f physics:localPos0 = (0.0134, -0.0788, 0.0069)
             point3f physics:localPos1 = (0, 0, 0)
-            quatf physics:localRot0 = (-0.70710677, -0.70710677, 0, 0)
+            quatf physics:localRot0 = (-0.70710677, -0.70710677, 7.041365e-17, -9.134765e-17)
             quatf physics:localRot1 = (1, 0, 0, 0)
         }
     }

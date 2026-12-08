@@ -92,14 +92,29 @@ speed cap and E-STOP still apply:
 velocities, target position + quaternion (xyzw), previous action) from the server's state at the
 training rate (30 Hz) and sends the resulting joint targets.
 
-Current policy (`model/reach_policy.npz`, retrained 2026-12-07 for the measured joint limits and
-the vertical-zero convention; run in `training/reach_run_2026-12-07/`, 800 iterations):
-* in Isaac Lab: mean distance to target over whole episodes (including each approach) ~9.5 mm,
-  100% of targets reached within 2 cm;
+Current policy (`model/reach_policy.npz`, retrained late on 2026-12-07 for the reassembled arm:
+J2/J3 directions flipped, forearm rolled 180°, HOME wrist +25°, J1 ±90; run in
+`training/reach_run_2026-12-07b/`, 800 iterations):
+* in Isaac Lab (last training iteration): mean position error 5.2 mm, success rate 100%;
 * through the bridge on `server.py --sim` (different dynamics from training), starting at HOME,
-  second half of a 6 s run: median 5-8 mm for 5 of 7 test targets; worse at the box's near, low
-  corner (16 mm at (0.08, -0.31, 0.12), 30 mm at (0, -0.30, 0.08)), where the elbow is close
-  to its 69° stop. Keep real-arm targets at least ~0.33 m out from the base axis.
+  second half of a 6 s run, median (worst):
+
+  | target (m) | median | worst |
+|---|---|---|
+  | (0.05, -0.34, 0.15) | 5.1 mm | 14.5 mm |
+  | (0.08, -0.31, 0.12) | 9.8 mm | 23.7 mm |
+  | (0, -0.30, 0.08) | 16.8 mm | 34.4 mm |
+  | (-0.08, -0.36, 0.20) | 4.1 mm | 5.5 mm |
+  | (0, -0.38, 0.24) | 9.6 mm | 9.7 mm |
+  | (0.10, -0.40, 0.10) | 12.5 mm | 12.8 mm |
+  | (-0.10, -0.32, 0.16) | 6.9 mm | 18.1 mm |
+
+  The near, low corner is still the weakest (elbow close to its stop). Keep real-arm targets at
+  least ~0.33 m out from the base axis.
+
+The previous policy (`training/reach_run_2026-12-07/`, before the reassembly) held 5-8 mm on most
+targets in sim and 11-17 mm on the real arm, with the elbow pinned at its stop (the sim elbow sags
+less than the real one: real2sim needed).
 
 The first policy (2026-12-01, `training/reach_run_2026-12-01/`) was trained with placeholder
 limits and the CAD pose as joint 0; on the calibrated arm's limits it stalled 17-19 cm from

@@ -17,7 +17,7 @@
 | Isaac Sim / Isaac Lab USD (`.usda`) | `model/usd/arm/arm.usda` + `model/usd/arm/payloads/` |
 | Isaac Lab reach task, training, export, sim2real bridge | `isaac/` (see `isaac/README.md`) |
 | Trained policy (deployable NumPy weights) | `model/reach_policy.npz` |
-| Full training runs (PPO, 1024 envs, 800 iterations) | `training/reach_run_2026-12-07/` (current policy: measured limits, starts at HOME) and `training/reach_run_2026-12-01/` (first policy, superseded) — checkpoints `model_*.pt`, TensorBoard `events.out.tfevents.*`, `params/` (env + agent config); the first run also has `exported/` (ONNX + TorchScript) |
+| Full training runs (PPO, 1024 envs, 800 iterations) | `training/reach_run_2026-12-07b/` (current policy: reassembled arm, starts at HOME), `training/reach_run_2026-12-07/` (before the reassembly, superseded) and `training/reach_run_2026-12-01/` (first policy, superseded) — checkpoints `model_*.pt`, TensorBoard `events.out.tfevents.*`, `params/` (env + agent config); the first run also has `exported/` (ONNX + TorchScript) |
 | Tests | `tests/` |
 
 **Not included:** the team CAD (`CAD/ARM_455.f3z`, `ARM.step`, `ARM.usdz`, `ARM_455.stl`).
@@ -38,19 +38,18 @@ It is shared by the project team and kept out of this public repo until the team
 - [x] OpenRB firmware re-flashed with the new zeros, limits and HOME
 - [x] Home tested on the real arm
 - [x] Reach policy retrained for the measured limits / vertical zero (2026-12-07; sim-tested only)
+- [x] Isaac USD rebuilt and reach policy retrained for the reassembled arm (2026-12-07 late; sim-tested only)
 - [x] Motion smoothing: acceleration-limited trajectories (`motion.py`) in the server and twin; OpenRB streams per-point servo speeds
 
 ## To do
 
-0. [ ] **Retrain the reach policy for the reassembled arm (2026-12-07).** The J2 module was turned round
-       at reassembly (with J3–J6 attached): J2/J3 directions flipped, J4's forearm is modelled with a fixed
-       180° roll, HOME's wrist is now +25°, and the limits were re-measured (J1 ±90). `model/reach_policy.npz`
-       was trained on the old model: do not run it until it is retrained (rebuild the USD first).
-1. [ ] **Try the retrained reach policy on the real arm** (sim only so far). Retrained 2026-12-07 for
-       the measured limits and the vertical zero (USD rebuilt, episodes start at HOME, targets in
-       x −0.10..0.10, y −0.40..−0.30, z 0.08..0.24 m). On `server.py --sim` it holds 5 of 7 test
-       targets at a 5–8 mm median; the near, low corner is worse (16–30 mm). Low GUI speed, hand on the
-       12 V supply, targets ≥ 0.33 m out from the base axis first.
+1. [ ] **Try the retrained reach policy on the real arm** (sim only so far). Retrained 2026-12-07 (late)
+       for the reassembled arm (J2/J3 flipped, forearm rolled 180°, HOME wrist +25°, J1 ±90; USD rebuilt,
+       run in `training/reach_run_2026-12-07b/`), same target box (x −0.10..0.10, y −0.40..−0.30,
+       z 0.08..0.24 m). Isaac: 5.2 mm position error, 100% success. On `server.py --sim` it holds 4 of 7
+       test targets at a 4–10 mm median, the far/low and side targets at 7–13 mm and the near, low corner
+       (0, −0.30, 0.08) at 17 mm. Low GUI speed, hand on the 12 V supply, targets ≥ 0.33 m out from the
+       base axis first.
 2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
 3. [x] **Bluetooth PIN** flashed and tested 2026-12-07: every connection starts locked until `PIN <code>`
        (3 wrong tries → dropped + 30 s lockout); `server.py --ble --ble-pin` refuses a wrong PIN and reads the

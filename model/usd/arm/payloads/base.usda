@@ -22,7 +22,7 @@ def Xform "dxl_arm" (
     kind = "component"
 )
 {
-    float3[] extentsHint = [(-0.037165146, -0.11945083, 0.0000232), (0.036829993, 0.121465586, 0.5636492), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (-0.037165146, -0.11945083, 0.0000232), (0.036829993, 0.121465586, 0.5636492)]
+    float3[] extentsHint = [(-0.036829993, -0.11945083, 0.0000232), (0.037165146, 0.121465586, 0.5636492), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (-0.036829993, -0.11945083, 0.0000232), (0.037165146, 0.121465586, 0.5636492)]
     custom rel isaac:physics:robotJoints
     custom rel isaac:physics:robotLinks
     custom token isaac:robotType = "Default"
@@ -246,7 +246,7 @@ def Xform "dxl_arm" (
                             prepend apiSchemas = ["IsaacLinkAPI"]
                         )
                         {
-                            quatf xformOp:orient = (1, 0, 0, 0)
+                            quatf xformOp:orient = (-7.943074e-14, -6.647166e-14, 0.64278764, 0.76604444)
                             float3 xformOp:scale = (1, 1, 1)
                             double3 xformOp:translate = (0, -0.0996, -0.1187)
                             uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
