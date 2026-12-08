@@ -17,7 +17,7 @@
 | Isaac Sim / Isaac Lab USD (`.usda`) | `model/usd/arm/arm.usda` + `model/usd/arm/payloads/` |
 | Isaac Lab reach task, training, export, sim2real bridge | `isaac/` (see `isaac/README.md`) |
 | Trained policy (deployable NumPy weights) | `model/reach_policy.npz` |
-| Full training runs (PPO, 1024 envs, 800 iterations) | `training/reach_run_2026-12-07b/` (current policy: reassembled arm, starts at HOME), `training/reach_run_2026-12-07/` (before the reassembly, superseded) and `training/reach_run_2026-12-01/` (first policy, superseded) — checkpoints `model_*.pt`, TensorBoard `events.out.tfevents.*`, `params/` (env + agent config); the first run also has `exported/` (ONNX + TorchScript) |
+| Full training runs (PPO, 1024 envs, 800 iterations) | `training/reach_run_2026-12-07c/` (current policy: J2/J3 re-measured, seed 7), `training/reach_run_2026-12-07b/` (reassembled arm, elbow limit 67°), `training/reach_run_2026-12-07/` (before the reassembly, superseded) and `training/reach_run_2026-12-01/` (first policy, superseded) — checkpoints `model_*.pt`, TensorBoard `events.out.tfevents.*`, `params/` (env + agent config); the first run also has `exported/` (ONNX + TorchScript) |
 | Tests | `tests/` |
 
 **Not included:** the team CAD (`CAD/ARM_455.f3z`, `ARM.step`, `ARM.usdz`, `ARM_455.stl`).
@@ -50,9 +50,9 @@ It is shared by the project team and kept out of this public repo until the team
 1. [x] **Retrained reach policy run on the real arm** (2026-12-07, reassembled arm, USB, from HOME):
        (−0.08, −0.36, 0.20) held at 8.9 mm median, (0.05, −0.34, 0.15) at 12.4 mm with the elbow on its
        67° limit. Error is mostly gravity sag (tool ~8 mm low). Next: XM integral gain and/or real2sim.
-1b. [ ] **Retrain for the new J2/J3 limits** (parts moved 2026-12-07 late: J2 −69..90, J3 −91..92, so the
-       elbow is no longer stuck at 67°). URDF/USD rebuilt; the first run trained poorly (27.7 mm, 93%):
-       re-running with another seed. `model/reach_policy.npz` is still the previous (67° elbow) policy.
+1b. [ ] **Run the policy retrained for the new J2/J3 limits on the real arm.** Retrained 2026-12-07 late
+       (seed 7, `training/reach_run_2026-12-07c/`): Isaac 5.8 mm / 100%; `server.py --sim` 2–5 mm median on
+       4 of 7 targets, 9–12 mm on two, 17 mm at the far high corner (0, −0.38, 0.24).
 2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
 3. [x] **Bluetooth PIN** flashed and tested 2026-12-07: every connection starts locked until `PIN <code>`
        (3 wrong tries → dropped + 30 s lockout); `server.py --ble --ble-pin` refuses a wrong PIN and reads the
