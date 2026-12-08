@@ -112,6 +112,12 @@ J2/J3 directions flipped, forearm rolled 180°, HOME wrist +25°, J1 ±90; run i
   The near, low corner is still the weakest (elbow close to its stop). Keep real-arm targets at
   least ~0.33 m out from the base axis.
 
+On the real arm (2026-12-07, over USB, from HOME at 30% GUI speed, second half of a 6 s run):
+(-0.08, -0.36, 0.20) median 8.9 mm (worst 16 mm), tool ~8 mm low; (0.05, -0.34, 0.15) median
+12.4 mm (worst 26 mm), ending with the elbow on its 67° limit. The real arm sags more under
+gravity than the simulated one, so the policy asks for more elbow than the limit allows:
+real2sim (link masses, servo gains) or an integral term on the XM servos should close the gap.
+
 The previous policy (`training/reach_run_2026-12-07/`, before the reassembly) held 5-8 mm on most
 targets in sim and 11-17 mm on the real arm, with the elbow pinned at its stop (the sim elbow sags
 less than the real one: real2sim needed).

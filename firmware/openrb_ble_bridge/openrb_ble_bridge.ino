@@ -80,8 +80,8 @@ struct Joint {
 // Mirrors robot_config.py: JOINTS + GRIPPER (ID order 1..6)
 Joint JOINTS[] = {
   {"J1 base yaw",     1, &MODEL_XM430, 2048, +1,  -90,  90},   // cable limit (2026-12-07)
-  {"J2 shoulder",     2, &MODEL_XM430, 2062, -1,  -91,  67},   // limits re-measured, direction flipped 2026-12-07
-  {"J3 elbow",        3, &MODEL_XM430, 2048, +1,  -92,  67},   // direction flipped 2026-12-07
+  {"J2 shoulder",     2, &MODEL_XM430, 2062, -1,  -69,  90},   // direction flipped 2026-12-07; limits re-measured 2026-12-07 late
+  {"J3 elbow",        3, &MODEL_XM430, 2048, +1,  -91,  92},   // direction flipped 2026-12-07; limits re-measured 2026-12-07 late
   {"J4 forearm roll", 4, &MODEL_XL320,  499, +1, -105, 142},
   {"J5 wrist pitch",  5, &MODEL_XL320,  458, +1, -120, 109},   // limits re-measured 2026-12-07
   {"Gripper",         6, &MODEL_XL320,  166, +1,  -22, 147},

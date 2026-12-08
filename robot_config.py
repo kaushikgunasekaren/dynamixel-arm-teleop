@@ -53,12 +53,12 @@ JOINTS = [
          origin_xyz=(0.0, 0.0, 0.0431), origin_rpy=(0, 0, 0), axis=(0, 0, 1), mesh="link1"),
     dict(name="J2 shoulder", model="XM430", id=2, zero_tick=2062, direction=-1,   # re-read 2026-12-04 (servo also has Homing Offset -38)
          # direction flipped 2026-12-07: the servo was turned round at reassembly to match the CAD
-         limits=(-91 * DEG, 67 * DEG),     # re-measured 2026-12-07: hard stops at -96 / +72 (5 deg margin)
+         limits=(-69 * DEG, 90 * DEG),     # re-measured 2026-12-07 (late, parts moved): hard stops at -74 / +96 (5 deg margin)
          origin_xyz=(0.0, 0.0, 0.0416), origin_rpy=(-50 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link2"),   # upper arm leans 50 deg in CAD
     dict(name="J3 elbow", model="XM430", id=3, zero_tick=2048, direction=+1,   # horn refitted at centre 2026-12-04
          # direction flipped 2026-12-07: the servo was turned round at reassembly to match the CAD
-         limits=(-92 * DEG, 67 * DEG),     # re-measured 2026-12-07: hard stops at -97 / +72 (5 deg margin)
+         limits=(-91 * DEG, 92 * DEG),     # re-measured 2026-12-07 (late, parts moved): hard stops at -97 / +97 (5 deg margin)
          origin_xyz=(0.0, -0.1556, 0.1306), origin_rpy=(-90 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link3"),   # elbow bent 90 deg in CAD
     dict(name="J4 forearm roll", model="XL320", id=4, zero_tick=499, direction=+1,   # servo replaced; zero matched to the 3D model 2026-12-04
@@ -104,6 +104,17 @@ MAX_JOINT_SPEED = 60 * DEG   # rad/s, the server-side trajectory limit
 MAX_JOINT_ACCEL = 180 * DEG  # rad/s^2 at 100% speed: every move ramps up and down over ~0.33 s
                              # (scaled with the speed slider, so the ramp time stays the same)
 CONTROL_HZ = 50              # rate the server streams goal positions
+SYNC_JOINTS = True           # arm joints start and finish each move together (motion.sync_limits)
+
+# Gripper stall guard (server.py). Squeezing an object makes the gripper's XL-320 stall at
+# full load, and after a few seconds it trips its overload protection: torque off, LED
+# blinking, dead until rebooted. Instead the server watches the gripper's load and, once it
+# stays above GRIP_STALL_LOAD (fraction of max torque) for GRIP_STALL_TIME seconds while the
+# jaw is still short of its target, re-aims the jaw at where it actually is plus a small
+# GRIP_SQUEEZE so it keeps a moderate grip. Opening always works; closing again re-grips.
+GRIP_STALL_LOAD = 0.55
+GRIP_STALL_TIME = 0.25        # s
+GRIP_SQUEEZE = 3 * DEG        # how far past the contact point the jaw keeps pushing
 
 # All servos on the bus, in the order of the server's joint vector
 SERVOS = JOINTS + [GRIPPER]

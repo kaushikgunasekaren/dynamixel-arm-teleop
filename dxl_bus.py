@@ -48,6 +48,7 @@ MODELS = {
 XM_PROFILE_VEL = 120   # x0.229 rpm ~ 27 rpm cap (safety; server interpolates anyway)
 XM_PROFILE_ACC = 30
 XL_MOVING_SPEED = 400  # x0.111 rpm ~ 44 rpm (0 would mean "no limit" on XL-320!)
+READ_TRIES = 3          # attempts per register read (XL-320s drop the odd status reply)
 
 
 def rad_to_tick(q, j):
@@ -103,19 +104,39 @@ class DxlBus:
 
     # ---- low level
     def _write(self, j, reg, val):
-        """Write one register and wait for the servo's reply; raise BusError on failure."""
+        """Write one register and wait for the servo's reply; raise BusError on failure.
+
+        Retries (after flushing the port) up to READ_TRIES times: a late reply from an XL-320
+        can sit in the serial buffer and garble the next transaction's reply. Only used for
+        configuration and torque, where writing the same value twice is harmless (goal
+        positions go out as sync writes, which have no reply)."""
         addr, size = MODELS[j["model"]][reg]
         fn = {1: self.ph.write1ByteTxRx, 2: self.ph.write2ByteTxRx, 4: self.ph.write4ByteTxRx}[size]
-        res, err = fn(self.port, j["id"], addr, int(val))
+        for attempt in range(READ_TRIES):
+            if attempt:
+                self.port.clearPort()                 # drop any stray bytes before retrying
+            res, err = fn(self.port, j["id"], addr, int(val))
+            if res == 0:
+                break
         if res != 0:
             raise BusError(f"{j['name']} (ID {j['id']}) write {reg}: {self.ph.getTxRxResult(res)}")
         return err
 
     def _read(self, j, reg):
-        """Read one register; raise BusError on failure."""
+        """Read one register; raise BusError on failure.
+
+        Retries up to READ_TRIES times: the XL-320s drop the odd status reply (a few per
+        hundred), and a single miss used to fail the server's startup or torque-enable read.
+        Reads have no side effects, so repeating one is safe; a servo that is really gone
+        still fails every try and raises."""
         addr, size = MODELS[j["model"]][reg]
         fn = {1: self.ph.read1ByteTxRx, 2: self.ph.read2ByteTxRx, 4: self.ph.read4ByteTxRx}[size]
-        val, res, err = fn(self.port, j["id"], addr)
+        for attempt in range(READ_TRIES):
+            if attempt:
+                self.port.clearPort()                 # drop any stray bytes before retrying
+            val, res, err = fn(self.port, j["id"], addr)
+            if res == 0:
+                break
         if res != 0:
             raise BusError(f"{j['name']} (ID {j['id']}) read {reg}: {self.ph.getTxRxResult(res)}")
         return val
@@ -136,16 +157,57 @@ class DxlBus:
         return out
 
     def setup(self):
-        """One-time config at startup (torque must be off to change mode)."""
-        for j in self.xm:
-            self._write(j, "TORQUE_ENABLE", 0)
+        """One-time config at startup (torque must be off to change mode).
+
+        A servo that tripped its protection (overload, overheating, ...) ignores torque
+        until it is rebooted, so reboot those first: a server restart then recovers them."""
+        for i in self.faulted():
+            self.reboot(i)
+        for j in self.joints:
+            self._setup_one(j)
+
+    def _setup_one(self, j):
+        """Torque off, position mode and speed cap for one servo (also after a reboot,
+        which resets the RAM settings such as the speed cap)."""
+        self._write(j, "TORQUE_ENABLE", 0)
+        if j["model"] == "XM430":
             self._write(j, "OPERATING_MODE", 3)       # position control
             self._write(j, "PROFILE_ACCEL", XM_PROFILE_ACC)
             self._write(j, "PROFILE_VEL", XM_PROFILE_VEL)
-        for j in self.xl:
-            self._write(j, "TORQUE_ENABLE", 0)
+        else:
             self._write(j, "CONTROL_MODE", 2)         # joint (position) mode
             self._write(j, "MOVING_SPEED", XL_MOVING_SPEED)
+
+    def faulted(self):
+        """Indices (into `joints`) of servos reporting a hardware error (bit 0 = overload)."""
+        return [i for i, j in enumerate(self.joints) if self._read(j, "HW_ERROR")]
+
+    def reboot(self, i):
+        """Reboot servo i (clears a latched hardware error) and redo its setup.
+        It comes back with torque OFF; the caller decides whether to re-enable it."""
+        j = self.joints[i]
+        res, _ = self.ph.reboot(self.port, j["id"])
+        if res != 0:
+            raise BusError(f"{j['name']} (ID {j['id']}) reboot: {self.ph.getTxRxResult(res)}")
+        time.sleep(0.5)                               # the servo restarts (~0.3 s), LED flashes
+        self.port.clearPort()
+        self._setup_one(j)
+
+    def torque_one(self, i, on: bool):
+        """Torque on/off for servo i only."""
+        self._write(self.joints[i], "TORQUE_ENABLE", int(on))
+
+    def read_load(self, i):
+        """Present load of servo i as a signed fraction of max torque (-1..1).
+        XL-320: 0-1023 one way, 1024-2047 the other; XM430: present current (signed, mA) is
+        reported relative to its ~2.3 A stall current."""
+        j = self.joints[i]
+        v = self._read(j, "PRESENT_LOAD")
+        if j["model"] == "XL320":
+            mag = (v & 0x3FF) / 1023.0
+            return -mag if v & 0x400 else mag
+        v = v - (1 << 16) if v & (1 << 15) else v
+        return v * 2.69 / 2300.0                      # 2.69 mA per unit
 
     def torque(self, on: bool):
         """Enable/disable all servos. Torque-off tries every servo (twice) even if some fail."""
@@ -245,6 +307,12 @@ class SimBus:
         return {j["name"]: (True, "sim") for j in self.joints}
 
     def setup(self):
+        pass
+
+    def faulted(self):
+        return []                          # simulated servos never trip
+
+    def reboot(self, i):
         pass
 
     def torque(self, on):

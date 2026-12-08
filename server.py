@@ -44,7 +44,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 import robot_config as cfg
-from motion import smooth_step, stopping_point
+from motion import smooth_step, stopping_point, sync_limits
 from dxl_bus import DxlBus, SimBus, BusError
 from kinematics import Arm, pose_to_T, T_to_pose
 
@@ -62,6 +62,8 @@ def servo_limits():
 
 # Limits for every servo, used to clamp targets and to check before enabling torque
 LO, HI = servo_limits()
+G = arm.n                     # index of the gripper in the servo vector (after the arm joints)
+DEG = np.pi / 180
 
 
 class Controller:
@@ -85,6 +87,7 @@ class Controller:
         self.speed_scale = 0.5               # GUI speed slider, fraction of MAX_JOINT_SPEED
         self.status = bus.read_status()      # temperature/voltage/errors, refreshed ~1 Hz
         self.last_error = ""                 # shown in the GUI's status pill
+        self.grip_stall = 0.0                # seconds the gripper has been straining (stall guard)
         self.running = True
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
@@ -98,14 +101,22 @@ class Controller:
             try:
                 with self.bus_lock:
                     q = np.array(self.bus.read_positions(), dtype=float)
+                    # gripper load for the stall guard (real servos only; not over BLE/sim)
+                    load = (self.bus.read_load(G) if self.torque_on and hasattr(self.bus, "read_load")
+                            else None)
                 with self.lock:
                     self.q_meas = q
                     if self.torque_on:
+                        self._grip_guard(q, load, dt)
                         # Step along an acceleration-limited trajectory toward the target
                         # (motion.py): every joint ramps up, cruises at the speed limit and
                         # brakes into the target, however far or fast the target jumps
                         # (e.g. a fast drag of the teleop gizmo).
                         vmax, amax = self.limits()
+                        if cfg.SYNC_JOINTS:
+                            # arm joints start and finish together (the gripper moves on its own)
+                            vmax, amax = sync_limits(self.q_cmd, self.v_cmd, self.q_target,
+                                                     vmax, amax, n=arm.n)
                         self.q_cmd, self.v_cmd = smooth_step(self.q_cmd, self.v_cmd, self.q_target,
                                                              vmax, amax, dt)
                         self.q_cmd = np.clip(self.q_cmd, LO, HI)
@@ -130,6 +141,52 @@ class Controller:
             n += 1
             # sleep for whatever is left of this tick so the loop runs at CONTROL_HZ
             time.sleep(max(0.0, dt - (time.monotonic() - t0)))
+
+    def _grip_guard(self, q, load, dt):
+        """Stop the gripper squeezing before its XL-320 trips overload (see robot_config).
+
+        Called with self.lock held. If the jaw has been pushing hard (|load| above
+        GRIP_STALL_LOAD) for GRIP_STALL_TIME while still short of its target, something is
+        in the way: re-aim the jaw at its measured position plus GRIP_SQUEEZE (or exactly at
+        it, if it is still straining at that). Any later command, open or close, works as
+        usual; closing on the object again just stalls and re-grips."""
+        if load is None:
+            return
+        short = self.q_target[G] - q[G]                  # how far the jaw still wants to go
+        if abs(load) > cfg.GRIP_STALL_LOAD and abs(short) > 0.5 * DEG:
+            self.grip_stall += dt
+        else:
+            self.grip_stall = 0.0
+        if self.grip_stall >= cfg.GRIP_STALL_TIME:
+            squeeze = cfg.GRIP_SQUEEZE if abs(short) > cfg.GRIP_SQUEEZE + 0.5 * DEG else 0.0
+            hold = float(np.clip(q[G] + np.sign(short) * squeeze, LO[G], HI[G]))
+            self.q_target[G] = self.q_cmd[G] = hold
+            self.v_cmd[G] = 0.0
+            self.grip_stall = 0.0
+            print(f"gripper stalled (load {load:+.2f}) at {np.degrees(q[G]):.0f} deg: "
+                  f"holding at {np.degrees(hold):.0f} deg")
+
+    def reboot_faulted(self):
+        """Reboot every servo reporting a hardware error (e.g. overload), without
+        restarting the server or dropping the arm. Each comes back holding where it is."""
+        if not hasattr(self.bus, "faulted"):
+            raise BusError("Reboot is not available over Bluetooth")
+        with self.bus_lock:
+            bad = self.bus.faulted()
+            for i in bad:
+                self.bus.reboot(i)
+            if bad:
+                q = np.array(self.bus.read_positions(), dtype=float)
+                with self.lock:
+                    for i in bad:
+                        qi = float(np.clip(q[i], LO[i], HI[i]))
+                        self.q_meas[i] = self.q_cmd[i] = self.q_target[i] = qi
+                        self.v_cmd[i] = 0.0
+                    if self.torque_on:
+                        for i in bad:
+                            self.bus.torque_one(i, True)
+            self.status = self.bus.read_status()
+        return [cfg.SERVOS[i]["name"] for i in bad]
 
     # ---- commands
     def set_torque(self, on):
@@ -287,6 +344,11 @@ def handle(msg):
         elif kind == "joints":
             # joint sliders / Zero button: direct joint-space target
             ctl.set_target(msg["q"])
+        elif kind == "reboot":
+            # clear latched servo errors (overload etc.) without a restart
+            names = ctl.reboot_faulted()
+            return dict(type="info", msg=("Rebooted: " + ", ".join(names)) if names
+                        else "No servo reports an error")
         elif kind == "home":
             ctl.set_target(cfg.HOME)
         elif kind == "gripper":

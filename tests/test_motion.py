@@ -49,3 +49,58 @@ def test_stopping_point_is_where_it_comes_to_rest():
     qs2, _ = run(q, stop, v0=v)
     assert np.allclose(qs2[-1], stop)
     assert qs2[:, 0].max() <= stop[0] + OVERSHOOT       # no overshoot while stopping
+
+
+# ---- joint synchronisation (sync_limits)
+from motion import sync_limits  # noqa: E402
+
+
+def run_sync(q0, target, n_sync, n=600, v0=None):
+    """Like run(), but with the per-joint limits from sync_limits every tick."""
+    q, v = np.array(q0, float), np.zeros(len(q0)) if v0 is None else np.array(v0, float)
+    qs, vs = [q.copy()], [v.copy()]
+    for _ in range(n):
+        vm, am = sync_limits(q, v, target, VMAX, AMAX, n=n_sync)
+        q, v = smooth_step(q, v, target, vm, am, DT)
+        qs.append(q.copy()); vs.append(v.copy())
+    return np.array(qs), np.array(vs)
+
+
+def arrival_tick(qs, target, j):
+    return int(np.argmax(np.all(np.isclose(qs[:, j:j + 1], target[j], atol=1e-9), axis=1)))
+
+
+def test_synced_joints_arrive_together_on_a_straight_line():
+    q0, target = np.array([0.0, 0.5, -1.0, 0.2]), np.array([1.2, 0.6, 0.3, 0.2])
+    qs, vs = run_sync(q0, target, n_sync=4)
+    assert np.allclose(qs[-1], target)
+    # straight line in joint space: every joint has covered the same fraction of its move
+    # (until the last 1e-4 rad, where smooth_step snaps each joint onto its target)
+    frac = (qs[:, :3] - q0[:3]) / (target[:3] - q0[:3])
+    assert np.abs(frac - frac[:, :1]).max() < 1e-3
+    # ...so they all get to 99.9% of their move on the same tick
+    t999 = [int(np.argmax(frac[:, j] >= 0.999)) for j in range(3)]
+    assert max(t999) - min(t999) <= 1
+    ticks = [arrival_tick(qs, target, j) for j in range(3)]
+    # never faster or harder than the global limits, and no slower than the leading joint alone
+    assert np.abs(vs).max() <= VMAX + 1e-9
+    assert np.abs(np.diff(vs, axis=0)).max() <= AMAX * DT + 1e-9
+    lead = int(np.argmax(np.abs(target[:3] - q0[:3])))           # joint 2: the longest move
+    qs1, _ = run([q0[lead]], [target[lead]], n=600)               # that joint on its own
+    assert max(ticks) == arrival_tick(qs1, [target[lead]], 0)
+
+
+def test_unsynced_joint_moves_on_its_own():
+    # joint 2 (e.g. the gripper) is outside the synced set: it keeps the full limits
+    q0, target = [0.0, 0.0, 0.0], [1.5, 0.3, 0.3]
+    qs, _ = run_sync(q0, target, n_sync=2)
+    assert arrival_tick(qs, target, 2) < arrival_tick(qs, target, 1)
+
+
+def test_sync_does_not_overshoot_a_joint_that_is_already_moving():
+    # joint 1 is moving fast toward a target that is suddenly very close, while joint 0 has a
+    # long way to go: scaling joint 1's deceleration down would carry it past its target
+    q0, v0, target = [0.0, 0.0], [0.0, 0.8], [2.0, 0.12]
+    qs, vs = run_sync(q0, target, n_sync=2, v0=v0)
+    assert qs[:, 1].max() <= 0.12 + OVERSHOOT
+    assert np.allclose(qs[-1], target)

@@ -7,7 +7,13 @@ its target, so every move starts and ends gently instead of with a jolt. When th
 target keeps moving (dragging the teleop gizmo), the joints follow it with the same
 limits, which also filters out the small jumps of a hand-held drag.
 
-static/sim.js has a JavaScript copy (smoothStep) for the in-browser twin and the
+Joint synchronisation (sync_limits): on its own, each joint ramps independently, so in a
+multi-joint move the short moves finish first. sync_limits() scales each joint's speed and
+acceleration limits by its share of the largest remaining move, so every joint follows a
+scaled copy of the slowest joint's profile: all start and arrive together and the arm moves
+in a straight line in joint space, with no move taking longer than before.
+
+static/sim.js has a JavaScript copy (smoothStep, syncLimits) for the in-browser twin and the
 Bluetooth path; tests/test_sim_js.py checks that the two agree.
 """
 import numpy as np
@@ -27,7 +33,9 @@ def smooth_step(q, v, target, vmax, amax, dt):
     # covers dt*u*(k + (k-1) + ... + 1) = dt*u*k(k+1)/2, so solve that for k. (The continuous
     # formula v^2 = 2 a d overshoots by about one tick's travel.)
     u = amax * dt
-    v_brake = u * (np.sqrt(1.0 + 8.0 * np.abs(e) / (u * dt)) - 1.0) / 2.0
+    # (u = 0 for a joint sync_limits has nothing left to move: no braking speed, stays put)
+    u_safe = np.where(u > 0, u, 1.0)
+    v_brake = np.where(u > 0, u_safe * (np.sqrt(1.0 + 8.0 * np.abs(e) / (u_safe * dt)) - 1.0) / 2.0, 0.0)
     v_want = np.sign(e) * np.minimum(np.minimum(vmax, v_brake), np.abs(e) / dt)
     # change speed by at most amax * dt per tick: this is the smoothing
     v = v + np.clip(v_want - v, -amax * dt, amax * dt)
@@ -45,3 +53,41 @@ def stopping_point(q, v, amax, dt):
     v = np.asarray(v, float)
     # the discrete braking distance from smooth_step: v^2/(2a) plus half a tick's travel
     return q + np.sign(v) * (v * v / (2.0 * amax) + np.abs(v) * dt / 2.0)
+
+
+def sync_limits(q, v, target, vmax, amax, n=None):
+    """
+    Per-joint (vmax, amax) arrays that make joints [0, n) start and finish a move together
+    (joints from n on, e.g. the gripper, keep the plain limits and move on their own).
+
+    Each joint's limits are scaled by |its remaining distance| / |the largest one|. In
+    smooth_step the braking speed then scales by the same factor, so for a move from rest
+    every joint's trajectory is the leading joint's, shrunk to its own distance. Recomputed
+    every tick, so a target that keeps moving (teleop, the policy) stays smooth: the limits
+    only ever go down from the global ones. A joint still moving from an earlier target keeps
+    at least the deceleration it needs to stop within its remaining distance (no overshoot).
+    """
+    q = np.asarray(q, float)
+    v = np.asarray(v, float)
+    n = len(q) if n is None else n
+    vm = np.full(len(q), float(vmax))
+    am = np.full(len(q), float(amax))
+    e = np.abs(np.asarray(target, float)[:n] - q[:n])
+    emax = e.max() if n else 0.0
+    if emax < 1e-6:                      # nothing (left) to synchronise
+        return vm, am
+    s = e / emax
+    vm[:n] *= s
+    am[:n] *= s
+    # A joint moving faster than its share of the leading joint's speed (the target jumped
+    # mid-move), or away from its target, may not be able to stop in time on scaled-down
+    # limits: give it the deceleration it needs (v^2 / 2e), up to the global limit. Joints
+    # already moving in proportion don't need this and keep exactly the scaled profile.
+    vn, err = v[:n], np.asarray(target, float)[:n] - q[:n]
+    lead_speed = abs(vn[np.argmax(e)])
+    away = vn * err < 0
+    fast = np.abs(vn) > s * lead_speed + 1e-9
+    need = vn ** 2 / (2.0 * np.maximum(e, 1e-9))
+    am[:n] = np.where(away, amax, np.where(fast, np.minimum(np.maximum(am[:n], need), amax), am[:n]))
+    return vm, am
+

@@ -108,3 +108,22 @@ def test_smooth_step_matches_python():
     for k in range(120):
         q, v = smooth_step(q, v, target, 1.0, 3.0, 0.02)
         assert np.allclose(out[k], q, atol=1e-12)
+
+
+def test_sync_limits_matches_python():
+    from motion import smooth_step, sync_limits
+    q0, target = [0.0, 0.5, -1.0, 0.1], [1.2, 0.6, 0.3, 0.9]
+    out = run_js("""
+      let q = data.q0, v = data.q0.map(() => 0); const qs = [];
+      for (let k = 0; k < 120; k++) {
+        const [vm, am] = sim.syncLimits(q, v, data.target, 1.0, 3.0, 3);
+        [q, v] = sim.smoothStep(q, v, data.target, vm, am, 0.02); qs.push(q);
+      }
+      console.log(JSON.stringify(qs));
+    """, dict(q0=q0, target=target))
+    q, v = np.array(q0), np.zeros(4)
+    for k in range(120):
+        vm, am = sync_limits(q, v, target, 1.0, 3.0, n=3)
+        q, v = smooth_step(q, v, target, vm, am, 0.02)
+        assert np.allclose(out[k], q, atol=1e-12)
+
