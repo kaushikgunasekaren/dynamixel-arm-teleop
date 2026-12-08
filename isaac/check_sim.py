@@ -35,10 +35,11 @@ from kinematics import Arm  # noqa: E402
 D = np.pi / 180
 # test poses in degrees: [J1..J5, gripper]
 POSES = [
-    [0, 0, 0, 0, 0, 0],                  # the CAD pose
+    [0, 0, 0, 0, 0, 0],                  # joint zero: arm pointing straight up
+    [0, 50, 65, 0, -25, 0],              # HOME
     [40, -35, -40, 60, -50, -20],
     [-90, -60, 30, -45, 30, 10],
-    [120, 20, -90, 90, -90, -40],
+    [120, 20, -90, 90, -90, -20],
 ]
 SETTLE_STEPS = 400                        # 400 x 5 ms = 2 s per pose
 

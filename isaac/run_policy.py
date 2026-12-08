@@ -15,10 +15,11 @@ limits, speed cap and E-STOP all still apply.
 Observation layout (24 numbers, must match isaac/dxl_reach.py; read from the training log):
   [ joint_pos - default (6: J1..J5, gripper)  | joint_vel (6)
   | target position in the base frame (3) + target quaternion xyzw (4) | previous action (5) ]
-Action (5): joint target = default (0 = CAD pose) + 0.5 * action, for J1..J5.
+Action (5): joint target = default (HOME) + 0.5 * action, for J1..J5.
 
-The policy was trained when joint 0 was the CAD pose. robot_config now puts 0 at the
-vertical pose, so angles are shifted by CAD_POSE on the way in and out.
+The policy sees joint angles relative to its training default pose, robot_config.HOME
+(robot_config's own 0 is the arm pointing straight up), so angles are shifted by HOME on the
+way in and out.
 
 Needs: numpy and websockets (already in the project venv)
 """
@@ -33,11 +34,11 @@ import websockets
 ACTION_SCALE = 0.5         # dxl_reach.py: JointPositionActionCfg(scale=0.5, use_default_offset=True)
 POLICY_HZ = 30.0           # training: sim dt 1/120 s x decimation 4
 N_ARM = 5                  # actions only drive J1..J5; the gripper holds its position
-# the policy's joint 0 (its training default) is the CAD pose = robot_config.CAD_POSE
+# the policy's joint 0 is its training default pose = robot_config.HOME (isaac/arm_cfg.py)
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import robot_config as cfg
-POLICY_ZERO = np.array(cfg.CAD_POSE, dtype=np.float32)   # [J1..J5, gripper]
+POLICY_ZERO = np.array(cfg.HOME, dtype=np.float32)   # [J1..J5, gripper]
 
 
 class Policy:
@@ -83,7 +84,7 @@ async def run(args):
         while time.monotonic() < t_end:
             t0 = time.monotonic()
             state = await latest_state()
-            # measured, rad, [J1..J5, gripper], shifted so 0 = the CAD pose like in training
+            # measured, rad, [J1..J5, gripper], shifted so 0 = HOME like in training
             q = np.array(state["q"], dtype=np.float32) - POLICY_ZERO
             # joint velocity by finite difference (the server sends positions only). Positions come
             # in encoder steps (0.29 deg on an XL-320), so one step between samples looks like
@@ -115,7 +116,7 @@ async def run(args):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("policy", help="policy weights (.npz) from isaac/export_policy.py")
-    ap.add_argument("--target", type=float, nargs=3, default=(0.05, -0.22, 0.15),
+    ap.add_argument("--target", type=float, nargs=3, default=(0.05, -0.34, 0.15),
                     help="target tool position in the base frame, metres (inside the training box)")
     ap.add_argument("--server", default="ws://localhost:8000/ws")
     ap.add_argument("--duration", type=float, default=6.0, help="seconds")

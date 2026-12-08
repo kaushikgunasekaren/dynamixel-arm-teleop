@@ -34,9 +34,9 @@ robot_cfg = DXL_ARM_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")   # in an Inte
 
 * Joints: `joint1..joint5` (the arm, same order and zero as the real robot), `gripper`.
 * `tcp` is the body between the fingertips (robot_config `TOOL_XYZ`/`TOOL_RPY`).
-* Joint angle 0 is the CAD pose, which is also the real robot's zero after calibration,
-  so a policy's joint targets go to the hardware unchanged (through `server.py` /
-  `dxl_bus.py`, which convert radians to servo ticks).
+* Joint angle 0 is the arm pointing straight up, the same as the real robot's calibrated zero,
+  so joint targets go to the hardware unchanged (through `server.py` / `dxl_bus.py`, which
+  convert radians to servo ticks). The simulated arm starts at `robot_config.HOME`.
 
 Run Isaac Lab scripts with Isaac Sim's bundled Python from `~/IsaacLab`:
 `./_isaac_sim/python.sh my_script.py`. The repo-local `~/IsaacLab/.venv` is a separate
@@ -64,8 +64,9 @@ same targets in sim, and adjust armature/gains/masses until the curves overlap.
 ## Reach task: train in Isaac Lab, run on the robot
 
 `isaac/dxl_reach.py` is a position-reach task (Isaac Lab's reach environment adapted to this
-arm): move the tool point to a random target in a 30 x 20 x 25 cm box in front of the arm
-(every point checked reachable with our IK), and **hold it**. Episodes don't end on success:
+arm): move the tool point to a random target in a 24 x 14 x 18 cm box in front of the arm
+(x -0.12..0.12, y -0.38..-0.24, z 0.08..0.26 m: the region the measured joint limits can reach;
+79% of it within 5 mm by IK), starting each episode near HOME, and **hold it**. Episodes don't end on success:
 an earlier version did, and its policy learned to touch the target and drift 1-3 cm away.
 
 ```bash
@@ -84,17 +85,27 @@ speed cap and E-STOP still apply:
 
 ```bash
 .venv/bin/python server.py --sim            # or the real robot; click "Enable torque" in the GUI
-.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.22 0.15
+.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.34 0.15
 ```
 
 `isaac/run_policy.py` rebuilds the policy's 24-number observation (joint positions and
 velocities, target position + quaternion (xyzw), previous action) from the server's state at the
 training rate (30 Hz) and sends the resulting joint targets.
 
-Current policy (`model/reach_policy.npz`, 800 iterations):
-* in Isaac Lab: mean distance to target over whole episodes (including each approach) ~9 mm;
-* through the bridge on `server.py --sim` (different dynamics from training): holds a target at a
-  median of 4-6 mm for central targets, ~15 mm in the far corner of the box.
+Current policy (`model/reach_policy.npz`, retrained 2026-12-07 for the measured joint limits and
+the vertical-zero convention; run in `training/reach_run_2026-12-07/`, 800 iterations):
+* in Isaac Lab: mean distance to target over whole episodes (including each approach) ~9.5 mm,
+  100% of targets reached within 2 cm;
+* through the bridge on `server.py --sim` (different dynamics from training), starting at HOME,
+  second half of a 6 s run: median 5-8 mm for 5 of 7 test targets; worse at the box's near, low
+  corner (16 mm at (0.08, -0.31, 0.12), 30 mm at (0, -0.30, 0.08)), where the elbow is close
+  to its 69° stop. Keep real-arm targets at least ~0.33 m out from the base axis.
+
+The first policy (2026-12-01, `training/reach_run_2026-12-01/`) was trained with placeholder
+limits and the CAD pose as joint 0; on the calibrated arm's limits it stalled 17-19 cm from
+every target, hence the retrain. A first retrain on a bigger box (x ±0.12, y -0.38..-0.24,
+z 0.08..0.26) held targets 1-7 cm off: many of them need the elbow on its stop and the forearm
+rolled ~60°.
 
 The bridge filters its inputs and outputs (`--vel-filter`, `--smooth`, both 0.7 by default).
 Unfiltered, the policy dithered its targets by 1-2° every step while holding, driven by
@@ -103,5 +114,5 @@ step-to-step change drops to ~0.01° and it holds steady at ~3 mm with the same 
 A longer-term fix is to retrain with a stronger action-rate penalty and joint-velocity
 observation noise that matches the real encoders.
 
-Before running on the real arm: calibrate `zero_tick`/`direction` (the policy assumes the CAD
-pose is joint 0), start at a low GUI speed, and keep a hand on E-STOP.
+Before running on the real arm: check `zero_tick`/`direction` (the policy sees joint angles as
+offsets from `robot_config.HOME`), start at a low GUI speed, and keep a hand on E-STOP.

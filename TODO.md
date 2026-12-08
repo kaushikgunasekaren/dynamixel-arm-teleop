@@ -1,4 +1,4 @@
-# Status and remaining work (as of 2026-12-04)
+# Status and remaining work (as of 2026-12-07)
 
 > **Disclaimer:** this is a work-in-progress RAS 455 final project. The software stack
 > (GUI, kinematics, servo driver, Bluetooth bridge, Isaac Sim model and reinforcement-learning
@@ -17,7 +17,7 @@
 | Isaac Sim / Isaac Lab USD (`.usda`) | `model/usd/arm/arm.usda` + `model/usd/arm/payloads/` |
 | Isaac Lab reach task, training, export, sim2real bridge | `isaac/` (see `isaac/README.md`) |
 | Trained policy (deployable NumPy weights) | `model/reach_policy.npz` |
-| Full training run (PPO, 1024 envs, 800 iterations) | `training/reach_run_2026-12-01/` — checkpoints `model_*.pt`, TensorBoard `events.out.tfevents.*`, `params/` (env + agent config), `exported/` (ONNX + TorchScript) |
+| Full training runs (PPO, 1024 envs, 800 iterations) | `training/reach_run_2026-12-07/` (current policy: measured limits, starts at HOME) and `training/reach_run_2026-12-01/` (first policy, superseded) — checkpoints `model_*.pt`, TensorBoard `events.out.tfevents.*`, `params/` (env + agent config); the first run also has `exported/` (ONNX + TorchScript) |
 | Tests | `tests/` |
 
 **Not included:** the team CAD (`CAD/ARM_455.f3z`, `ARM.step`, `ARM.usdz`, `ARM_455.stl`).
@@ -37,22 +37,26 @@ It is shared by the project team and kept out of this public repo until the team
 - [x] Joint directions checked (J3 reversed) and joint limits measured on the assembled arm
 - [x] OpenRB firmware re-flashed with the new zeros, limits and HOME
 - [x] Home tested on the real arm
+- [x] Reach policy retrained for the measured limits / vertical zero (2026-12-07; sim-tested only)
+- [x] Motion smoothing: acceleration-limited trajectories (`motion.py`) in the server and twin; OpenRB streams per-point servo speeds
 
 ## To do
 
-1. [ ] **Retrain the reach policy for the real limits. Do not run the current one on the arm.** It was trained
-       with the old placeholder limits (elbow to 130°) on targets in `isaac/dxl_reach.py`'s box
-       x −0.15..0.15, y −0.32..−0.12, z 0.05..0.30 m. With the measured limits (elbow stops at 69° from vertical)
-       most of that box is out of reach: 2 of 3 test targets are unreachable by IK, and through the bridge on
-       `server.py --sim` the policy stalls 17–19 cm from every target. Plan: rebuild the USD from the current URDF
-       (`tools/build_isaac_model.sh`, clear `model/usd` first), move the target box to the reachable region
-       (farther out and higher than now), start episodes at HOME, retrain (`isaac/train_reach.py`, ~10 min),
-       export, and set `POLICY_ZERO` in `isaac/run_policy.py` to the new default pose.
+1. [ ] **Try the retrained reach policy on the real arm** (sim only so far). Retrained 2026-12-07 for
+       the measured limits and the vertical zero (USD rebuilt, episodes start at HOME, targets in
+       x −0.10..0.10, y −0.40..−0.30, z 0.08..0.24 m). On `server.py --sim` it holds 5 of 7 test
+       targets at a 5–8 mm median; the near, low corner is worse (16–30 mm). Low GUI speed, hand on the
+       12 V supply, targets ≥ 0.33 m out from the base axis first.
 2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
-3. [ ] **Bluetooth security:** the BLE bridge has no PIN/pairing — anyone in range can connect and move the arm.
+3. [ ] **Bluetooth PIN: flash the XIAO and test.** The bridge now starts every connection locked until `PIN <code>`
+       (3 wrong tries → dropped + 30 s lockout); `ble.js` prompts, `server.py --ble-pin`. Compiled, not yet
+       flashed: plug the XIAO's USB-C in and run the upload line in `esp32_ble_bridge.ino`. The OpenRB side
+       (Q streaming sets each servo's speed per point + XM profile accel) was flashed 2026-12-07 on the
+       arm's OpenRB (serial 01A6…); all 6 servos answer through it.
+       The PIN is sent in the clear (stops casual connects, not a radio sniffer).
        Add a pairing PIN or a command passphrase before demoing in public.
-4. [ ] **Website twin:** regenerated locally; push the site and update its Status section.
-5. [ ] Rebuild the Isaac USD from the new URDF and retrain the policy in the new joint convention.
+4. [x] Website twin regenerated and pushed (site f9e8e58).
+5. [x] Rebuilt the Isaac USD from the new URDF and retrained the policy in the new joint convention (2026-12-07).
 
 ## Later / nice to have
 

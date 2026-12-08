@@ -13,6 +13,7 @@ Gains are first guesses chosen to settle without overshoot with the estimated li
 for real2sim, tune stiffness/damping (and the masses in tools/make_urdf.py) until simulated
 step responses match logged responses from the real servos.
 """
+import sys
 from pathlib import Path
 
 import isaaclab.sim as sim_utils
@@ -21,6 +22,9 @@ from isaaclab.assets.articulation import ArticulationCfg
 from isaaclab_physx.sim.schemas import PhysxArticulationCfg, PhysxRigidBodyCfg
 
 # model/usd/arm/arm.usda, relative to this file
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import robot_config as cfg  # noqa: E402  (HOME, the default pose below)
+
 USD_PATH = str(Path(__file__).resolve().parents[1] / "model" / "usd" / "arm" / "arm.usda")
 
 ARM_JOINTS = ["joint1", "joint2", "joint3", "joint4", "joint5"]   # the IK chain, base -> wrist
@@ -47,10 +51,12 @@ DXL_ARM_CFG = ArticulationCfg(
             solver_velocity_iteration_count=4,
         )]},
     ),
-    # start in the CAD pose (all joints 0), base at the world origin
+    # start at HOME (robot_config.HOME; joint 0 is the arm pointing straight up), base at the
+    # world origin. This is also the "default pose" the reach policy's actions are offsets from.
     init_state=ArticulationCfg.InitialStateCfg(
         pos=(0.0, 0.0, 0.0),
-        joint_pos={".*": 0.0},
+        joint_pos={**{f"joint{i + 1}": float(a) for i, a in enumerate(cfg.HOME[:5])},
+                   "gripper": float(cfg.HOME[5])},
     ),
     actuators={
         # XM430-W350 @ 12 V: 4.1 N*m stall torque, 46 rpm (4.8 rad/s) no-load speed

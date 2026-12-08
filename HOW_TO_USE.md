@@ -141,7 +141,7 @@ digital twin.)
 | **Joint sliders** | Move one joint. The slider shows the target; the number on the right is the measured angle. |
 | **Home / Zero** | Go to the home pose (the CAD pose) / all joints 0 (arm pointing straight up). |
 | **Open / Close gripper** | Gripper presets (set in `robot_config.py`, `GRIPPER["open"/"closed"]`). |
-| **Speed** | Caps how fast every joint moves (fraction of 60°/s). Start low on the real arm. |
+| **Speed** | Caps how fast every joint moves (fraction of 60°/s; the acceleration limit scales with it, so moves always ramp in and out). Start low on the real arm. |
 | **Stop** | Freeze at the current position. |
 | **Cartesian target** | Type X/Y/Z (mm) and roll/pitch/yaw (°), **Move (IK)**. *Use current* copies the tool pose. |
 | **Jog** | Hold a button to step the tool along/around an axis (world axes for moves, tool axes for rotations). |
@@ -266,7 +266,7 @@ P="$HOME/Documents/School/RAS 455/Final Project"
 **Run the policy** on the simulated or real robot, through the same server as the GUI:
 ```bash
 .venv/bin/python server.py --sim              # or the real robot; Enable torque in the GUI
-.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.22 0.15 --duration 8
+.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.34 0.15 --duration 8
 ```
 The bridge low-pass filters the joint-velocity estimate and smooths the joint targets
 (`--vel-filter 0.7 --smooth 0.7` by default). Without them the arm visibly jitters: positions
@@ -274,7 +274,8 @@ arrive in encoder steps, so the finite-difference velocity is noisy, the policy 
 noise, and its corrections cause real motion. `--smooth 0 --vel-filter 0` turns both off.
 
 Targets are in metres in the base frame and should be inside the training box
-(x −0.15…0.15, y −0.32…−0.12, z 0.05…0.30). On the real arm: calibrate first (section 8),
+(x −0.10…0.10, y −0.40…−0.30, z 0.08…0.24, the region the measured joint limits reach
+comfortably). The policy starts from HOME. On the real arm: calibrate first (section 8),
 low speed, hand on E-STOP.
 
 More detail (what's estimated, real2sim tuning) is in [isaac/README.md](isaac/README.md).

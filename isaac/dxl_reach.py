@@ -2,9 +2,9 @@
 Reach task for the Dynamixel arm: move the tool point (between the fingertips) to a random
 target position. A first sim2real-style task, built on Isaac Lab's standard reach environment.
 
-  * Observations: joint positions/velocities (relative to the CAD pose), the target
+  * Observations: joint positions/velocities (relative to HOME), the target
     position in the robot's base frame, and the previous action.
-  * Actions: joint position targets for joint1..joint5 (offsets from the CAD pose, scaled).
+  * Actions: joint position targets for joint1..joint5 (offsets from HOME, scaled).
     These are exactly what server.py sends to the real servos, so a trained policy can be
     run on the hardware through the same joint-target interface.
   * Reward: distance to target (a coarse term plus two fine-grained terms that only pay off
@@ -37,11 +37,17 @@ from isaaclab_tasks.core.reach.reach_env_cfg import ReachEnvCfg
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arm_cfg import ARM_JOINTS, DXL_ARM_CFG, TCP_BODY  # noqa: E402
 
-# Target region in the robot base frame (metres). The arm faces -Y in its CAD pose; every
-# point in this box was checked reachable with kinematics.py's IK (150/150 samples).
-TARGET_X = (-0.15, 0.15)
-TARGET_Y = (-0.32, -0.12)
-TARGET_Z = (0.05, 0.30)
+# Target region in the robot base frame (metres). The arm faces -Y at HOME.
+# Chosen 2026-12-07 for the MEASURED joint limits: the elbow stops at 69 deg, so the arm cannot
+# fold in close to its base. With the forearm unrolled (J4 = 0) and 5 deg kept from every limit,
+# the tool reaches 0.28-0.44 m out from the base axis at heights 0.08-0.24 m; this box sits
+# inside that band (0.30-0.41 m out). A first retrain on a bigger box (x +-0.12, y -0.38..-0.24,
+# z 0.08..0.26) put many targets where the elbow had to sit on its stop with the forearm rolled
+# 60 deg, and the policy held them 1-7 cm off. (The original box, x +-0.15, y -0.32..-0.12,
+# z 0.05..0.30, was set for the old placeholder limits.)
+TARGET_X = (-0.10, 0.10)
+TARGET_Y = (-0.40, -0.30)
+TARGET_Z = (0.08, 0.24)
 SUCCESS_RADIUS = 0.02      # m: within 2 cm of the target counts as reached
 
 
@@ -78,10 +84,10 @@ class DxlReachEnvCfg(ReachEnvCfg):
             asset_name="robot", joint_names=ARM_JOINTS, scale=0.5, use_default_offset=True
         )
 
-        # --- resets: start each episode near the CAD pose with random offsets (+-0.5 rad).
-        # The base env scales the default pose, which is all zeros here, so use offsets instead.
+        # --- resets: start each episode near HOME (arm_cfg's default pose) with random offsets
+        # (+-0.4 rad, clamped to the joint limits). Offsets rather than the base env's scaling.
         self.events.reset_robot_joints.func = mdp.reset_joints_by_offset
-        self.events.reset_robot_joints.params = {"position_range": (-0.5, 0.5), "velocity_range": (0.0, 0.0)}
+        self.events.reset_robot_joints.params = {"position_range": (-0.4, 0.4), "velocity_range": (0.0, 0.0)}
 
         # --- rewards
         ee = SceneEntityCfg("robot", body_names=[TCP_BODY])

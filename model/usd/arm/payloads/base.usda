@@ -22,7 +22,7 @@ def Xform "dxl_arm" (
     kind = "component"
 )
 {
-    float3[] extentsHint = [(-0.037165146, -0.36323887, 0.0000232), (0.036829993, 0.0254, 0.23260552), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (-0.037165146, -0.36323887, 0.0000232), (0.036829993, 0.0254, 0.23260552)]
+    float3[] extentsHint = [(-0.037165146, -0.11945083, 0.0000232), (0.036829993, 0.121465586, 0.5636492), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (3.4028235e38, 3.4028235e38, 3.4028235e38), (-3.4028235e38, -3.4028235e38, -3.4028235e38), (-0.037165146, -0.11945083, 0.0000232), (0.036829993, 0.121465586, 0.5636492)]
     custom rel isaac:physics:robotJoints
     custom rel isaac:physics:robotLinks
     custom token isaac:robotType = "Default"
@@ -124,7 +124,7 @@ def Xform "dxl_arm" (
                     prepend apiSchemas = ["IsaacLinkAPI"]
                 )
                 {
-                    quatf xformOp:orient = (1, 0, 0, 0)
+                    quatf xformOp:orient = (0.9063078, -0.4226182, 0, 0)
                     float3 xformOp:scale = (1, 1, 1)
                     double3 xformOp:translate = (0, 0, 0.0416)
                     uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
@@ -185,7 +185,7 @@ def Xform "dxl_arm" (
                         prepend apiSchemas = ["IsaacLinkAPI"]
                     )
                     {
-                        quatf xformOp:orient = (1, 0, 0, 0)
+                        quatf xformOp:orient = (-0.70710677, 0.70710677, 0, 0)
                         float3 xformOp:scale = (1, 1, 1)
                         double3 xformOp:translate = (0, -0.1556, 0.1306)
                         uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
@@ -307,7 +307,7 @@ def Xform "dxl_arm" (
                                 prepend apiSchemas = ["IsaacLinkAPI"]
                             )
                             {
-                                quatf xformOp:orient = (1, 0, 0, 0)
+                                quatf xformOp:orient = (0.9063078, 0.4226182, 0, 0)
                                 float3 xformOp:scale = (1, 1, 1)
                                 double3 xformOp:translate = (0, -0.0231, -0.0275)
                                 uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:orient", "xformOp:scale"]
