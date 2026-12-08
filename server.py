@@ -31,6 +31,7 @@ import argparse
 import asyncio
 import importlib
 import json
+import os
 import secrets
 import socket
 import threading
@@ -43,6 +44,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 import robot_config as cfg
+from motion import smooth_step, stopping_point
 from dxl_bus import DxlBus, SimBus, BusError
 from kinematics import Arm, pose_to_T, T_to_pose
 
@@ -78,6 +80,7 @@ class Controller:
         self.q_meas = np.array(bus.read_positions(), dtype=float)
         self.q_cmd = self.q_meas.copy()      # what we are sending right now
         self.q_target = self.q_meas.copy()   # where we are heading
+        self.v_cmd = np.zeros_like(self.q_cmd)   # joint speeds of the smoothed trajectory (rad/s)
         self.torque_on = False               # servos start limp; the user enables torque
         self.speed_scale = 0.5               # GUI speed slider, fraction of MAX_JOINT_SPEED
         self.status = bus.read_status()      # temperature/voltage/errors, refreshed ~1 Hz
@@ -98,16 +101,20 @@ class Controller:
                 with self.lock:
                     self.q_meas = q
                     if self.torque_on:
-                        # Move at most `step` radians per joint this tick. This is what
-                        # makes every motion smooth and speed-limited, however far the
-                        # target jumps (e.g. a fast drag of the teleop gizmo).
-                        step = cfg.MAX_JOINT_SPEED * self.speed_scale * dt
-                        self.q_cmd += np.clip(self.q_target - self.q_cmd, -step, step)
+                        # Step along an acceleration-limited trajectory toward the target
+                        # (motion.py): every joint ramps up, cruises at the speed limit and
+                        # brakes into the target, however far or fast the target jumps
+                        # (e.g. a fast drag of the teleop gizmo).
+                        vmax, amax = self.limits()
+                        self.q_cmd, self.v_cmd = smooth_step(self.q_cmd, self.v_cmd, self.q_target,
+                                                             vmax, amax, dt)
+                        self.q_cmd = np.clip(self.q_cmd, LO, HI)
                         goal = self.q_cmd.copy()
                     else:
                         # follow the arm when limp so enabling torque doesn't jump
                         self.q_cmd = q.copy()
                         self.q_target = q.copy()
+                        self.v_cmd[:] = 0.0
                         goal = None
                 with self.bus_lock:
                     if goal is not None:
@@ -144,6 +151,7 @@ class Controller:
                                    "or move by hand): " + ", ".join(bad))
             # hold exactly where the arm is, so turning torque on causes no motion
             self.q_meas, self.q_cmd, self.q_target = q, q.copy(), q.copy()
+            self.v_cmd = np.zeros_like(q)
             self.bus.torque(on)
             self.torque_on = on
 
@@ -161,10 +169,16 @@ class Controller:
         with self.lock:
             self.q_target[arm.n] = np.clip(value, LO[arm.n], HI[arm.n])
 
+    def limits(self):
+        """Speed and acceleration limits for the trajectory, scaled by the speed slider."""
+        return cfg.MAX_JOINT_SPEED * self.speed_scale, cfg.MAX_JOINT_ACCEL * self.speed_scale
+
     def stop(self):
-        """Stop where the arm is now: the target becomes the current command."""
+        """Stop as soon as possible without a jolt: brake at the acceleration limit."""
         with self.lock:
-            self.q_target = self.q_cmd.copy()
+            _, amax = self.limits()
+            self.q_target = np.clip(stopping_point(self.q_cmd, self.v_cmd, amax, 1.0 / cfg.CONTROL_HZ),
+                                    LO, HI)
 
     def snapshot(self):
         """The 'state' message sent to every GUI client 20 times a second."""
@@ -357,6 +371,8 @@ def main():
     ap.add_argument("--ble", action="store_true",
                     help="talk to the arm over Bluetooth (XIAO ESP32-S3 bridge) instead of USB")
     ap.add_argument("--ble-name", default="DXL-Arm", help="Bluetooth name of the bridge")
+    ap.add_argument("--ble-pin", default=os.environ.get("DXL_BLE_PIN"),
+                    help="PIN of the Bluetooth bridge (default: the DXL_BLE_PIN environment variable)")
     ap.add_argument("--bench", action="store_true",
                     help="loose servos on a bench: limits = full servo travel")
     a = ap.parse_args()
@@ -381,7 +397,7 @@ def main():
     else:
         if a.ble:
             from ble_bus import BleBus           # needs `bleak` (pip install bleak)
-            bus = BleBus(cfg.SERVOS, a.ble_name)
+            bus = BleBus(cfg.SERVOS, a.ble_name, pin=a.ble_pin)
         else:
             bus = DxlBus(cfg.SERVOS, a.port, cfg.BAUDRATE, cfg.PROTOCOL)
         # every configured servo must answer with the expected model before we start

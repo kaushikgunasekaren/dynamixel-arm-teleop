@@ -99,10 +99,18 @@ uint8_t  packetBuffer[1024];
 uint32_t lastUsbActivity = 0;     // millis() of the last laptop byte
 bool     usbEverActive   = false;
 float    speedDegPerS    = 40;    // motion speed for BLE moves
-// Streaming (Q) mode: the GUI already limits joint speed (60 deg/s max), so the
-// servos get a slightly higher limit - enough to keep up, low enough to smooth the steps.
+// Streaming (Q) mode: the GUI sends a smoothed trajectory as points ~15 times a second.
+// Each point sets every servo's speed so it covers the step in about the time until the next
+// point arrives: the arm then glides through the points instead of rushing to each one and
+// waiting (stair-stepping). STREAM_DEG_PER_S caps that speed.
 const float STREAM_DEG_PER_S = 90;
+const float STREAM_SPEED_MARGIN = 1.2;    // a bit faster than exact, so a late point never stalls
+const float STREAM_MIN_DEG_PER_S = 3;     // tiny steps still move (0 means "no limit" to the servos)
+const uint32_t STREAM_MIN_MS = 40, STREAM_MAX_MS = 250;   // plausible gaps between points
+const int32_t XM_PROFILE_ACCEL = 30;      // gentle start/stop on the XM430s (x214.6 rev/min^2)
 bool     streaming       = false; // servos are set up for Q commands (speed + torque)
+float    lastQDeg[6];             // previous streamed point, to size each servo's speed
+uint32_t lastQMs         = 0;
 String   espLine;                 // command being received from the ESP32
 
 // ---------------------------------------------------------------------------
@@ -141,6 +149,12 @@ bool setTorque(Joint &j, bool on) { return writeReg(j.id, j.model->torqueAddr, o
 bool applySpeed(Joint &j) {
   float rpm = speedDegPerS / 6.0f;                       // 1 rpm = 6 deg/s
   int32_t units = max((int32_t)1, (int32_t)(rpm / j.model->rpmPerUnit + 0.5f));
+  return writeReg(j.id, j.model->speedAddr, units, j.model->speedLen);
+}
+
+// Set one servo's speed limit directly (deg/s), for streaming
+bool setSpeedDeg(Joint &j, float degPerS) {
+  int32_t units = max((int32_t)1, (int32_t)(degPerS / 6.0f / j.model->rpmPerUnit + 0.5f));
   return writeReg(j.id, j.model->speedAddr, units, j.model->speedLen);
 }
 
@@ -204,17 +218,32 @@ void handleCommand(String line) {
       float saved = speedDegPerS;
       speedDegPerS = STREAM_DEG_PER_S;
       bool setupOk = true;
-      for (int i = 0; i < N_JOINTS; i++) setupOk &= applySpeed(JOINTS[i]) && setTorque(JOINTS[i], true);
+      for (int i = 0; i < N_JOINTS; i++) {
+        setupOk &= applySpeed(JOINTS[i]) && setTorque(JOINTS[i], true);
+        if (JOINTS[i].model == &MODEL_XM430) setupOk &= writeReg(JOINTS[i].id, 108, XM_PROFILE_ACCEL, 4);
+        // start from where the servo is, so the first point gets a sensible speed
+        float d;
+        lastQDeg[i] = readJointDeg(JOINTS[i], d) ? d : 0;
+      }
       speedDegPerS = saved;
       if (!setupOk) { reply("ERR Q a servo did not respond"); return; }
       streaming = true;
+      lastQMs = millis() - 66;
     }
+    // time since the previous point = roughly the time until the next one
+    uint32_t now = millis();
+    float gapS = constrain(now - lastQMs, STREAM_MIN_MS, STREAM_MAX_MS) / 1000.0f;
+    lastQMs = now;
     for (int i = 0; i < N_JOINTS; i++) {
       Joint &j = JOINTS[i];
       float deg = constrain(w[1 + i].toFloat(), j.minDeg, j.maxDeg);
       int32_t tick = j.zeroTick + (int32_t)lroundf(j.direction * deg * j.model->ticksPerDeg);
       if (j.model == &MODEL_XL320) tick = constrain(tick, 0, 1023);
+      // speed to cover this step in one gap (write it before the goal: it applies to the next move)
+      float v = fabsf(deg - lastQDeg[i]) / gapS * STREAM_SPEED_MARGIN;
+      ok &= setSpeedDeg(j, constrain(v, STREAM_MIN_DEG_PER_S, STREAM_DEG_PER_S));
       ok &= writeReg(j.id, j.model->goalAddr, tick, j.model->posLen);
+      lastQDeg[i] = deg;
     }
     if (!ok) { reply("ERR Q a servo did not respond"); streaming = false; }
     return;                       // silent on success

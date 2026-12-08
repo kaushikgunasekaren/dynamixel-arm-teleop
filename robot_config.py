@@ -89,6 +89,8 @@ HOME = [0, 50 * DEG, 65 * DEG, 0, -25 * DEG, 0]
 
 # ---- Motion -----------------------------------------------------------------
 MAX_JOINT_SPEED = 60 * DEG   # rad/s, the server-side trajectory limit
+MAX_JOINT_ACCEL = 180 * DEG  # rad/s^2 at 100% speed: every move ramps up and down over ~0.33 s
+                             # (scaled with the speed slider, so the ramp time stays the same)
 CONTROL_HZ = 50              # rate the server streams goal positions
 
 # All servos on the bus, in the order of the server's joint vector

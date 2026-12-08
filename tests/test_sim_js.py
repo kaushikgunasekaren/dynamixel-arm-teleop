@@ -94,3 +94,17 @@ def test_simsocket_protocol():
     assert far["type"] == "ik" and not far["ok"]          # 2 m away: unreachable
     assert np.linalg.norm(np.array(out["tcp"]) - out["goal"]) < 1e-3  # twin moved there
     assert np.isclose(out["grip"], cfg.GRIPPER["closed"])               # gripper closed
+
+
+def test_smooth_step_matches_python():
+    from motion import smooth_step
+    q0, target = [0.0, 0.5, -1.0], [1.2, 0.5, 0.3]
+    out = run_js("""
+      let q = data.q0, v = data.q0.map(() => 0); const qs = [];
+      for (let k = 0; k < 120; k++) { [q, v] = sim.smoothStep(q, v, data.target, 1.0, 3.0, 0.02); qs.push(q); }
+      console.log(JSON.stringify(qs));
+    """, dict(q0=q0, target=target))
+    q, v = np.array(q0), np.zeros(3)
+    for k in range(120):
+        q, v = smooth_step(q, v, target, 1.0, 3.0, 0.02)
+        assert np.allclose(out[k], q, atol=1e-12)
