@@ -48,14 +48,11 @@ It is shared by the project team and kept out of this public repo until the team
        targets at a 5–8 mm median; the near, low corner is worse (16–30 mm). Low GUI speed, hand on the
        12 V supply, targets ≥ 0.33 m out from the base axis first.
 2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
-3. [ ] **Bluetooth PIN: flash the XIAO and test.** The bridge now starts every connection locked until `PIN <code>`
-       (3 wrong tries → dropped + 30 s lockout); `ble.js` prompts, `server.py --ble-pin`. Compiled, not yet
-       flashed: plug the XIAO's USB-C in and run the upload line in `esp32_ble_bridge.ino`. The OpenRB side
-       (Q streaming sets each servo's speed per point + XM profile accel) was flashed 2026-12-07 on the
-       arm's OpenRB (serial 01A6…); all 6 servos answer through it.
-       The PIN is sent in the clear (stops casual connects, not a radio sniffer).
-       Add a pairing PIN or a command passphrase before demoing in public.
-4. [x] Website twin regenerated and pushed (site f9e8e58).
+3. [x] **Bluetooth PIN** flashed and tested 2026-12-07: every connection starts locked until `PIN <code>`
+       (3 wrong tries → dropped + 30 s lockout); `server.py --ble --ble-pin` refuses a wrong PIN and reads the
+       servos with the right one. `ble.js` prompts for it. The PIN is sent in the clear (stops casual
+       connects, not a radio sniffer). The OpenRB side (per-point servo speeds) was flashed the same day.
+4. [x] Website twin and Status pushed (site 2665122).
 5. [x] Rebuilt the Isaac USD from the new URDF and retrained the policy in the new joint convention (2026-12-07).
 
 ## Later / nice to have
