@@ -42,6 +42,10 @@ It is shared by the project team and kept out of this public repo until the team
 
 ## To do
 
+0. [ ] **Retrain the reach policy for the reassembled arm (2026-12-07).** The J2 module was turned round
+       at reassembly (with J3–J6 attached): J2/J3 directions flipped, J4's forearm is modelled with a fixed
+       180° roll, HOME's wrist is now +25°, and the limits were re-measured (J1 ±90). `model/reach_policy.npz`
+       was trained on the old model: do not run it until it is retrained (rebuild the USD first).
 1. [ ] **Try the retrained reach policy on the real arm** (sim only so far). Retrained 2026-12-07 for
        the measured limits and the vertical zero (USD rebuilt, episodes start at HOME, targets in
        x −0.10..0.10, y −0.40..−0.30, z 0.08..0.24 m). On `server.py --sim` it holds 5 of 7 test

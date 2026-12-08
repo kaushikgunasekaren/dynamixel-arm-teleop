@@ -26,7 +26,7 @@
     <child link="link1"/>
     <origin xyz="0 0 0.0431" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-2.61799387799" upper="2.61799387799" effort="4.1" velocity="4.8"/>
+    <limit lower="-1.57079632679" upper="1.57079632679" effort="4.1" velocity="4.8"/>
     <dynamics damping="0.01" friction="0.0"/>
   </joint>
   <link name="link2">
@@ -45,7 +45,7 @@
     <child link="link2"/>
     <origin xyz="0 0 0.0416" rpy="-0.872664625997 0 0"/>
     <axis xyz="1 0 0"/>
-    <limit lower="-1.16937059884" upper="1.18682389136" effort="4.1" velocity="4.8"/>
+    <limit lower="-1.58824961931" upper="1.16937059884" effort="4.1" velocity="4.8"/>
     <dynamics damping="0.01" friction="0.0"/>
   </joint>
   <link name="link3">
@@ -64,7 +64,7 @@
     <child link="link3"/>
     <origin xyz="0 -0.1556 0.1306" rpy="-1.57079632679 0 0"/>
     <axis xyz="1 0 0"/>
-    <limit lower="-1.64060949687" upper="1.20427718388" effort="4.1" velocity="4.8"/>
+    <limit lower="-1.60570291183" upper="1.16937059884" effort="4.1" velocity="4.8"/>
     <dynamics damping="0.01" friction="0.0"/>
   </joint>
   <link name="link4">
@@ -81,9 +81,9 @@
   <joint name="joint4" type="revolute">
     <parent link="link3"/>
     <child link="link4"/>
-    <origin xyz="0 -0.0996 -0.1187" rpy="0 0 0"/>
-    <axis xyz="0 -0.642788 -0.766044"/>
-    <limit lower="-1.51843644924" upper="1.67551608191" effort="0.39" velocity="11.9"/>
+    <origin xyz="0 -0.0996 -0.1187" rpy="1.3962634016 0 3.14159265359"/>
+    <axis xyz="0 -0.642787609687 -0.766044443119"/>
+    <limit lower="-1.83259571459" upper="2.47836753783" effort="0.39" velocity="11.9"/>
     <dynamics damping="0.01" friction="0.0"/>
   </joint>
   <link name="link5">
@@ -102,7 +102,7 @@
     <child link="link5"/>
     <origin xyz="0 -0.0231 -0.0275" rpy="0.872664625997 0 0"/>
     <axis xyz="1 0 0"/>
-    <limit lower="-1.90240888467" upper="1.83259571459" effort="0.39" velocity="11.9"/>
+    <limit lower="-2.09439510239" upper="1.90240888467" effort="0.39" velocity="11.9"/>
     <dynamics damping="0.01" friction="0.0"/>
   </joint>
   <link name="finger">
@@ -119,7 +119,7 @@
     <child link="finger"/>
     <origin xyz="0.0241 -0.0305 0" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="-0.383972435439" upper="2.05948851735" effort="0.39" velocity="11.9"/>
+    <limit lower="-0.383972435439" upper="2.56563400043" effort="0.39" velocity="11.9"/>
     <dynamics damping="0.01" friction="0.0"/>
   </joint>
   <link name="tcp">

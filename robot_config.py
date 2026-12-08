@@ -42,33 +42,43 @@ PROTOCOL = 2.0
 #             values and cut to what each servo can reach from its zero_tick (position mode:
 #             XM 0..4095, XL-320 0..1023). Refine on the arm, and re-check after the direction check.
 # mesh:       link geometry in this joint's frame, exported from the STEP file
+# J4's axis (the elbow -> wrist line) leans 40 deg from the arm's long axis: (0, -sin 40, -cos 40).
+# The forearm is mounted half a turn round about it (see J4 below); a 180 deg turn about that axis
+# has roll-pitch-yaw (80 deg, 0, 180 deg).
+_J4_AXIS = (0.0, -math.sin(40 * DEG), -math.cos(40 * DEG))
+
 JOINTS = [
     dict(name="J1 base yaw", model="XM430", id=1, zero_tick=2048, direction=+1,   # horn refitted at centre 2026-12-04
-         limits=(-150 * DEG, 150 * DEG),   # no hard stop: the base cable sets this (do not exceed +/-170)
+         limits=(-90 * DEG, 90 * DEG),     # no hard stop: the base cable sets this; +/-90 chosen 2026-12-07
          origin_xyz=(0.0, 0.0, 0.0431), origin_rpy=(0, 0, 0), axis=(0, 0, 1), mesh="link1"),
-    dict(name="J2 shoulder", model="XM430", id=2, zero_tick=2062, direction=+1,   # re-read 2026-12-04 (servo also has Homing Offset -38)
-         limits=(-67 * DEG, 68 * DEG),     # measured 2026-12-04: bracket meets the servo at about +/-73
+    dict(name="J2 shoulder", model="XM430", id=2, zero_tick=2062, direction=-1,   # re-read 2026-12-04 (servo also has Homing Offset -38)
+         # direction flipped 2026-12-07: the servo was turned round at reassembly to match the CAD
+         limits=(-91 * DEG, 67 * DEG),     # re-measured 2026-12-07: hard stops at -96 / +72 (5 deg margin)
          origin_xyz=(0.0, 0.0, 0.0416), origin_rpy=(-50 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link2"),   # upper arm leans 50 deg in CAD
-    dict(name="J3 elbow", model="XM430", id=3, zero_tick=2048, direction=-1,   # horn refitted at centre 2026-12-04
-         limits=(-94 * DEG, 69 * DEG),     # measured 2026-12-04: elbow bracket stops it at about +70
+    dict(name="J3 elbow", model="XM430", id=3, zero_tick=2048, direction=+1,   # horn refitted at centre 2026-12-04
+         # direction flipped 2026-12-07: the servo was turned round at reassembly to match the CAD
+         limits=(-92 * DEG, 67 * DEG),     # re-measured 2026-12-07: hard stops at -97 / +72 (5 deg margin)
          origin_xyz=(0.0, -0.1556, 0.1306), origin_rpy=(-90 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link3"),   # elbow bent 90 deg in CAD
     dict(name="J4 forearm roll", model="XL320", id=4, zero_tick=499, direction=+1,   # servo replaced; zero matched to the 3D model 2026-12-04
-         limits=(-87 * DEG, 96 * DEG),     # measured 2026-12-04 (ends at ticks 184 / 846 = -92 / +102)
-         origin_xyz=(0.0, -0.0996, -0.1187), origin_rpy=(0, 0, 0),
-         axis=(0, -0.642788, -0.766044), mesh="link4"),
+         limits=(-105 * DEG, 142 * DEG),   # re-measured 2026-12-07: stops at -110 / +147 (5 deg margin)
+         # The forearm (J4 onward) is mounted half a turn round from the CAD (reassembly, kept on
+         # purpose 2026-12-07): origin_rpy is a 180 deg roll about this joint's axis, so at
+         # J4 = 0 the wrist and gripper face the opposite way to the CAD drawing.
+         origin_xyz=(0.0, -0.0996, -0.1187), origin_rpy=(80 * DEG, 0, math.pi),
+         axis=_J4_AXIS, mesh="link4"),
     dict(name="J5 wrist pitch", model="XL320", id=5, zero_tick=458, direction=+1,
-         limits=(-109 * DEG, 105 * DEG),   # measured 2026-12-04 (ends at -114 / +110)
+         limits=(-120 * DEG, 109 * DEG),   # re-measured 2026-12-07: stops at -125 / +114 (5 deg margin)
          origin_xyz=(0.0, -0.0231, -0.0275), origin_rpy=(50 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link5"),   # hand bent 50 deg in CAD
 ]
 
 # Gripper jaw: hinged on the hand (link 5); moves the finger only, so it is not in the IK chain
 GRIPPER = dict(name="Gripper", model="XL320", id=6, zero_tick=166, direction=+1,
-               # measured 2026-12-04: jaws touch at -22, fully open at +122 (0 is nearly closed;
+               # re-measured 2026-12-07: jaws touch at -22, fully open at +152 (0 is nearly closed;
                # the CAD drew the jaw 26 mm open at 0, so the 3D finger is not exact)
-               limits=(-22 * DEG, 118 * DEG),
+               limits=(-22 * DEG, 147 * DEG),
                origin_xyz=(0.0241, -0.0305, 0.0), origin_rpy=(0, 0, 0), axis=(0, 0, 1), mesh="finger",
                open=110 * DEG, closed=-20 * DEG)   # closed stops just short of the jaws touching
 
@@ -80,12 +90,14 @@ TOOL_XYZ = (0.0134, -0.0788, 0.0069)
 TOOL_RPY = (math.pi / 2, 0, 0)
 
 # The CAD pose (arm joints + gripper, radians). Each entry undoes that joint's origin_rpy,
-# so FK(CAD_POSE) is exactly the CAD assembly. The reach policy was trained with this as 0.
+# so FK(CAD_POSE) is exactly the CAD assembly. Since 2026-12-07 the forearm is mounted half a
+# turn round, so the CAD drawing is this pose with J4 = 180 deg (outside J4's range); with J4 = 0
+# the wrist bends the other way and the gripper is rolled over.
 CAD_POSE = [0, 50 * DEG, 90 * DEG, 0, -50 * DEG, 0]
 
 # Home pose: like the CAD pose (gripper level, pointing forward), but the real elbow bracket
 # stops J3 at about 70 deg, so the elbow bends 65 instead of 90 and the wrist makes up the rest.
-HOME = [0, 50 * DEG, 65 * DEG, 0, -25 * DEG, 0]
+HOME = [0, 50 * DEG, 65 * DEG, 0, 25 * DEG, 0]   # J5 +25 (was -25 before the forearm was turned round)
 
 # ---- Motion -----------------------------------------------------------------
 MAX_JOINT_SPEED = 60 * DEG   # rad/s, the server-side trajectory limit

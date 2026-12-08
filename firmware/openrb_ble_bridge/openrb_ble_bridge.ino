@@ -79,16 +79,16 @@ struct Joint {
 
 // Mirrors robot_config.py: JOINTS + GRIPPER (ID order 1..6)
 Joint JOINTS[] = {
-  {"J1 base yaw",     1, &MODEL_XM430, 2048, +1, -150, 150},   // cable limit
-  {"J2 shoulder",     2, &MODEL_XM430, 2062, +1,  -67,  68},
-  {"J3 elbow",        3, &MODEL_XM430, 2048, -1,  -94,  69},
-  {"J4 forearm roll", 4, &MODEL_XL320,  499, +1,  -87,  96},
-  {"J5 wrist pitch",  5, &MODEL_XL320,  458, +1, -109, 105},
-  {"Gripper",         6, &MODEL_XL320,  166, +1,  -22, 118},
+  {"J1 base yaw",     1, &MODEL_XM430, 2048, +1,  -90,  90},   // cable limit (2026-12-07)
+  {"J2 shoulder",     2, &MODEL_XM430, 2062, -1,  -91,  67},   // limits re-measured, direction flipped 2026-12-07
+  {"J3 elbow",        3, &MODEL_XM430, 2048, +1,  -92,  67},   // direction flipped 2026-12-07
+  {"J4 forearm roll", 4, &MODEL_XL320,  499, +1, -105, 142},
+  {"J5 wrist pitch",  5, &MODEL_XL320,  458, +1, -120, 109},   // limits re-measured 2026-12-07
+  {"Gripper",         6, &MODEL_XL320,  166, +1,  -22, 147},
 };
 // robot_config.HOME in degrees, measured from vertical (ID order 1..6): like the CAD pose,
 // but the elbow bracket stops J3 at ~70 deg, so elbow 65 and the wrist makes up the rest
-const float HOME_DEG[] = {0, 50, 65, 0, -25, 0};
+const float HOME_DEG[] = {0, 50, 65, 0, 25, 0};   // J5 +25: forearm mounted half a turn round (2026-12-07)
 const int N_JOINTS = sizeof(JOINTS) / sizeof(JOINTS[0]);
 const float GRIPPER_OPEN_DEG  = 110;   // robot_config.GRIPPER["open"]
 const float GRIPPER_CLOSE_DEG = -20;   // robot_config.GRIPPER["closed"]
@@ -99,18 +99,33 @@ uint8_t  packetBuffer[1024];
 uint32_t lastUsbActivity = 0;     // millis() of the last laptop byte
 bool     usbEverActive   = false;
 float    speedDegPerS    = 40;    // motion speed for BLE moves
-// Streaming (Q) mode: the GUI sends a smoothed trajectory as points ~15 times a second.
-// Each point sets every servo's speed so it covers the step in about the time until the next
-// point arrives: the arm then glides through the points instead of rushing to each one and
-// waiting (stair-stepping). STREAM_DEG_PER_S caps that speed.
-const float STREAM_DEG_PER_S = 90;
-const float STREAM_SPEED_MARGIN = 1.2;    // a bit faster than exact, so a late point never stalls
-const float STREAM_MIN_DEG_PER_S = 3;     // tiny steps still move (0 means "no limit" to the servos)
-const uint32_t STREAM_MIN_MS = 40, STREAM_MAX_MS = 250;   // plausible gaps between points
+// Streaming (Q) mode: the GUI / server sends a smoothed trajectory as points ~20 times a second.
+// Sending each point as a plain goal makes the arm stutter at 20 Hz: every XM430 re-plans its
+// accelerate/brake profile toward each point, reaches it early and stops until the next one.
+// Instead each point is sent as a LEAD goal, pushed ahead along the direction of motion by
+// STREAM_LEAD gaps, with the servo's speed set to the trajectory's own speed: the servo then
+// glides at that speed and the next point arrives before it gets close to the goal, so it never
+// brakes mid-move. When the points stop coming (end of a move) settleStream() sends the last
+// real point as the goal, so the arm stops exactly there.
+const float STREAM_DEG_PER_S = 90;        // speed cap while streaming
+const float STREAM_MIN_DEG_PER_S = 1.5;   // slowest speed (0 would mean "no limit" to the servos)
+const float STREAM_SPEED_MARGIN = 1.05;   // a hair faster than the trajectory, so lag never builds up
+const float STREAM_LEAD = 1.5;            // lead goal = point + 1.5 gaps of motion
+const float GAP_SMOOTHING = 0.2;          // weight of the newest gap in the running average
+// Each joint's speed is averaged over the last few points too. At the start and end of a move
+// the steps are tiny, and the points' rounding (0.01 deg; 0.1 deg from older senders) made the
+// per-step speed jump between e.g. 2.4 and 4.8 deg/s every point: a visible shake.
+const float SPEED_SMOOTHING = 0.7;        // weight of the newest step in a joint's speed average
+const uint32_t STREAM_MIN_MS = 30, STREAM_MAX_MS = 150;   // plausible gaps between points
 const int32_t XM_PROFILE_ACCEL = 30;      // gentle start/stop on the XM430s (x214.6 rev/min^2)
+const int MAX_Q_FAILURES = 5;             // consecutive failed points before giving up the stream
 bool     streaming       = false; // servos are set up for Q commands (speed + torque)
-float    lastQDeg[6];             // previous streamed point, to size each servo's speed
-uint32_t lastQMs         = 0;
+float    lastQDeg[6];             // previous streamed point (the real point, not the lead goal)
+float    qVel[6];                 // each joint's averaged speed along the stream (deg/s, signed)
+uint32_t lastQMs         = 0;     // when it arrived
+float    gapMsAvg        = 50;    // running average of the gap between points (ms)
+bool     settled         = true;  // the last real point has been sent as the goal
+int      qFailures       = 0;     // consecutive points with a servo that did not answer
 String   espLine;                 // command being received from the ESP32
 
 // ---------------------------------------------------------------------------
@@ -156,6 +171,29 @@ bool applySpeed(Joint &j) {
 bool setSpeedDeg(Joint &j, float degPerS) {
   int32_t units = max((int32_t)1, (int32_t)(degPerS / 6.0f / j.model->rpmPerUnit + 0.5f));
   return writeReg(j.id, j.model->speedAddr, units, j.model->speedLen);
+}
+
+// Write one joint's goal position in degrees (already clamped to its limits)
+bool writeGoalDeg(Joint &j, float deg) {
+  int32_t tick = j.zeroTick + (int32_t)lroundf(j.direction * deg * j.model->ticksPerDeg);
+  if (j.model == &MODEL_XL320) tick = constrain(tick, 0, 1023);
+  return writeReg(j.id, j.model->goalAddr, tick, j.model->posLen);
+}
+
+// End of a streamed move: no point for a while, so replace the lead goals with the last real
+// point (at a modest speed) and the arm stops exactly where the trajectory ended.
+void settleStream() {
+  if (!streaming || settled) return;
+  if (millis() - lastQMs < (uint32_t)(3 * gapMsAvg)) return;
+  if (usbEverActive && millis() - lastUsbActivity < USB_QUIET_MS) return;
+  useProjectBaud();
+  bool ok = true;
+  for (int i = 0; i < N_JOINTS; i++) {
+    ok &= setSpeedDeg(JOINTS[i], 20);
+    ok &= writeGoalDeg(JOINTS[i], lastQDeg[i]);
+  }
+  if (ok) settled = true;          // otherwise try again on the next loop
+  else lastQMs = millis();         // ...but not immediately
 }
 
 // Move one joint to `deg` (clamped to its limits). Torque is switched on first;
@@ -224,28 +262,51 @@ void handleCommand(String line) {
         // start from where the servo is, so the first point gets a sensible speed
         float d;
         lastQDeg[i] = readJointDeg(JOINTS[i], d) ? d : 0;
+        qVel[i] = 0;
       }
       speedDegPerS = saved;
       if (!setupOk) { reply("ERR Q a servo did not respond"); return; }
       streaming = true;
-      lastQMs = millis() - 66;
+      qFailures = 0;
+      gapMsAvg = 50;
+      lastQMs = millis() - 50;
     }
-    // time since the previous point = roughly the time until the next one
+    // Gap between points, averaged so Bluetooth jitter (packets arriving bunched up or late)
+    // does not make the speeds jump. A long pause (start of a new move) is not averaged in.
     uint32_t now = millis();
-    float gapS = constrain(now - lastQMs, STREAM_MIN_MS, STREAM_MAX_MS) / 1000.0f;
+    uint32_t gapMs = now - lastQMs;
     lastQMs = now;
+    if (gapMs <= STREAM_MAX_MS)
+      gapMsAvg += GAP_SMOOTHING * (constrain(gapMs, STREAM_MIN_MS, STREAM_MAX_MS) - gapMsAvg);
+    float gapS = gapMsAvg / 1000.0f;
+    bool pointOk = true;
     for (int i = 0; i < N_JOINTS; i++) {
       Joint &j = JOINTS[i];
       float deg = constrain(w[1 + i].toFloat(), j.minDeg, j.maxDeg);
-      int32_t tick = j.zeroTick + (int32_t)lroundf(j.direction * deg * j.model->ticksPerDeg);
-      if (j.model == &MODEL_XL320) tick = constrain(tick, 0, 1023);
-      // speed to cover this step in one gap (write it before the goal: it applies to the next move)
-      float v = fabsf(deg - lastQDeg[i]) / gapS * STREAM_SPEED_MARGIN;
-      ok &= setSpeedDeg(j, constrain(v, STREAM_MIN_DEG_PER_S, STREAM_DEG_PER_S));
-      ok &= writeReg(j.id, j.model->goalAddr, tick, j.model->posLen);
+      // after a pause (new move) the speed starts from rest instead of from the old average
+      if (gapMs > STREAM_MAX_MS) qVel[i] = 0;
+      float rawVel = (deg - lastQDeg[i]) / gapS;    // this step's speed
+      qVel[i] += SPEED_SMOOTHING * (rawVel - qVel[i]);
+      // speed = the trajectory's own (averaged) speed; written before the goal, it applies to the move
+      float v = fabsf(qVel[i]) * STREAM_SPEED_MARGIN;
+      pointOk &= setSpeedDeg(j, constrain(v, STREAM_MIN_DEG_PER_S, STREAM_DEG_PER_S));
+      // lead goal: keep going for STREAM_LEAD more gaps (within the joint limits), at the
+      // SLOWER of this step's speed and the average. While the trajectory brakes, the average
+      // lags behind (too fast); leading with it overshot the end point, and the settle then
+      // pulled the joint back through its gear backlash: a clunk at every stop.
+      float leadVel = (rawVel * qVel[i] <= 0) ? 0 : (fabsf(rawVel) < fabsf(qVel[i]) ? rawVel : qVel[i]);
+      float lead = constrain(deg + STREAM_LEAD * leadVel * gapS, j.minDeg, j.maxDeg);
+      pointOk &= writeGoalDeg(j, lead);
       lastQDeg[i] = deg;
     }
-    if (!ok) { reply("ERR Q a servo did not respond"); streaming = false; }
+    settled = false;
+    // One missed reply (the XL-320s drop the odd one) must not stop the stream: restarting
+    // it re-reads every servo and causes a visible hitch. Give up only after several in a row.
+    qFailures = pointOk ? 0 : qFailures + 1;
+    if (qFailures >= MAX_Q_FAILURES) {
+      reply("ERR Q a servo did not respond");
+      streaming = false;
+    }
     return;                       // silent on success
   } else if (cmd == "J" && n == 3) {
     Joint *j = findJoint(w[1].toInt());
@@ -326,6 +387,7 @@ void setup() {
 
 void loop() {
   passThrough();
+  settleStream();
 
   // Collect a line from the ESP32 and run it when the newline arrives
   while (ESP.available()) {

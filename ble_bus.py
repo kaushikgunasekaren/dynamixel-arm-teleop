@@ -59,6 +59,9 @@ class BleBus:
         self._status = [dict(error="no data yet") for _ in joints]
         self._error = ""                # latest link/servo problem, raised to the server
         self._goal = None               # newest goal line to stream ("Q ..."), or None
+        self._goal_lock = threading.Lock()
+        self._goal_prev = None          # (time, q) of the goal before the newest one
+        self._goal_now = None           # (time, q) of the newest goal
         self._stream = False            # only stream while torque is on (see torque())
         self._connected = False
         # the asyncio event loop that owns the Bluetooth connection runs in its own thread
@@ -185,17 +188,29 @@ class BleBus:
             await asyncio.sleep(1 / POLL_HZ)
 
     async def _streamer(self):
-        """Background: send the newest goal ~STREAM_HZ (only while torque is on)."""
+        """Background: send the newest goal STREAM_HZ times a second (only while torque is on).
+
+        Runs on a fixed clock (next send = previous + 1/STREAM_HZ) rather than sleeping a
+        fixed time after each send: the OpenRB sizes each servo's speed from the time between
+        points, so an even rhythm gives even motion.
+        """
         sent = None
+        period = 1 / STREAM_HZ
+        loop = asyncio.get_running_loop()
+        next_t = loop.time()
         while self._connected:
-            goal = self._goal
-            if self._stream and goal is not None and goal != sent:
+            goal = self._sample_goal() if self._stream else None
+            if goal is not None and goal != sent:
                 try:
                     await self._send(goal)
                     sent = goal
                 except Exception as e:                # e.g. the link dropped mid-write
                     self._error = f"Bluetooth write failed: {e}"
-            await asyncio.sleep(1 / STREAM_HZ)
+            next_t += period
+            delay = next_t - loop.time()
+            if delay < 0:                             # fell behind (slow write): resync
+                next_t, delay = loop.time(), 0
+            await asyncio.sleep(delay)
 
     # ------------------------------------------------------------------ DxlBus API
     def ping_all(self):
@@ -218,6 +233,8 @@ class BleBus:
             # (the firmware enables torque when a stream starts)
             self._stream = False
             self._goal = None
+            with self._goal_lock:
+                self._goal_prev = self._goal_now = None
         r = self._run(self._ask("T 1" if on else "T 0"))
         if r != "OK":
             raise BusError(f"torque {'on' if on else 'off'}: {r}")
@@ -226,7 +243,40 @@ class BleBus:
 
     def write_goals(self, q):
         """Store the newest goal; the streamer sends it (stale goals are simply replaced)."""
-        self._goal = "Q " + " ".join(f"{math.degrees(x):.1f}" for x in q)
+        # 0.01 deg: coarser rounding makes slow steps uneven (0.1, 0.2, 0.1 ...), which the
+        # OpenRB turns into uneven speeds, i.e. shaking at the start and end of every move
+        # Keep the last two goals with their times: the streamer samples the trajectory at its
+        # own moments (20 Hz) between the control loop's ticks (50 Hz), so it interpolates
+        # instead of taking whichever tick came last. Taking the last tick made consecutive
+        # points alternately 2 and 3 ticks apart: a +-20 % speed wobble on the arm.
+        now = time.monotonic()
+        q = [float(x) for x in q]
+        with self._goal_lock:
+            self._goal_prev = self._goal_now
+            self._goal_now = (now, q)
+            self._goal = self._format(q)
+
+    @staticmethod
+    def _format(q):
+        return "Q " + " ".join(f"{math.degrees(x):.2f}" for x in q)
+
+    def _sample_goal(self):
+        """The trajectory at this moment, interpolated between the last two goals."""
+        with self._goal_lock:
+            prev, cur = self._goal_prev, self._goal_now
+        if cur is None:
+            return None
+        t1, q1 = cur
+        if prev is None:
+            return self._format(q1)
+        t0, q0 = prev
+        if t1 - t0 <= 0 or q0 == q1:
+            return self._format(q1)       # standing still: exactly the goal (no interpolation)
+        # we are somewhere in the tick after t1; the trajectory then was heading from q1
+        # toward q1 + (q1 - q0). Stay at most one tick ahead, so it never runs past the target
+        # by more than the controller's own next step.
+        f = min(max((time.monotonic() - t1) / (t1 - t0), 0.0), 1.0)
+        return self._format([b + (b - a) * f for a, b in zip(q0, q1)])
 
     def read_positions(self):
         if not self._connected:

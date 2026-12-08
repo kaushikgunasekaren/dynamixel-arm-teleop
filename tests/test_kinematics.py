@@ -56,7 +56,10 @@ def test_cad_pose_matches_cad():
     # the robot base frame sits 43.1 mm lower, at the bottom of the base bracket
     cad = [(0, 0, 0), (0, 0, 41.6), (0, -155.6, 172.2), (0, -255.2, 53.5), (0, -278.3, 26.0),
            (13.4, -357.1, 32.9)]
-    frames = arm.fk_all(np.array(cfg.CAD_POSE[:arm.n]))
+    # the forearm is mounted half a turn round from the CAD (robot_config J4 origin_rpy),
+    # so the CAD drawing is CAD_POSE with J4 rolled 180 deg
+    q = np.array(cfg.CAD_POSE[:arm.n]); q[3] = np.pi
+    frames = arm.fk_all(q)
     for T, p in zip(frames, cad):
         assert np.allclose(T[:3, 3] * 1000 - [0, 0, 43.1], p, atol=0.05)
     assert np.allclose(frames[-1][:3, 2], [0, -1, 0])   # tool approaches along -Y
