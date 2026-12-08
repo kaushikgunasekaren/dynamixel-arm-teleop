@@ -34,6 +34,7 @@ def demo_config():
     c["kin"] = dict(joints=[{k: j[k] for k in keys} for j in cfg.JOINTS],
                     tool_xyz=list(cfg.TOOL_XYZ), tool_rpy=list(cfg.TOOL_RPY))
     c["max_joint_speed"] = cfg.MAX_JOINT_SPEED
+    c["max_joint_accel"] = cfg.MAX_JOINT_ACCEL
     return c
 
 

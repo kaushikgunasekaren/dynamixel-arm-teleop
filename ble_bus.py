@@ -19,6 +19,9 @@ Timing: a Bluetooth round trip takes tens of milliseconds, far slower than the s
 Torque on/off are the exceptions: they wait for the arm's reply, because the E-STOP
 must be confirmed.
 
+PIN: the XIAO bridge starts every connection locked and forwards nothing until it gets
+"PIN <code>" (firmware/esp32_ble_bridge). Pass the code as BleBus(..., pin=...).
+
 Note: the OpenRB firmware has its own copy of each joint's zero_tick, direction and
 limits (it converts degrees to ticks itself) - keep it in sync with robot_config.py.
 """
@@ -46,9 +49,10 @@ class BleBus:
     """The servo bus over Bluetooth. `joints` is robot_config.SERVOS (arm joints + gripper)."""
     simulated = False
 
-    def __init__(self, joints, name="DXL-Arm", scan_timeout=15.0):
+    def __init__(self, joints, name="DXL-Arm", pin=None, scan_timeout=15.0):
         self.joints = joints
         self.name = name
+        self.pin = pin                  # the bridge stays locked until it gets this PIN
         # shared state, written by the Bluetooth thread, read by the server's threads
         self._q = None                  # latest measured angles (rad)
         self._q_time = 0.0              # when they were read (time.monotonic)
@@ -89,6 +93,15 @@ class BleBus:
         await self._client.start_notify(NUS_TX, self._on_data)
         self._connected = True
         print(f"Bluetooth: connected to {self.name} ({dev.address})")
+        # the bridge starts every connection locked: unlock it with the PIN
+        if not self.pin:
+            await self._client.disconnect()
+            raise BusError("the Bluetooth bridge needs its PIN: start the server with --ble-pin <code> "
+                           "(or set DXL_BLE_PIN)")
+        reply = await self._ask(f"PIN {self.pin}")
+        if reply != "OK":
+            await self._client.disconnect()
+            raise BusError(f"Bluetooth PIN refused: {reply}")
         # first position read before the server starts, then the background tasks
         await self._poll_positions()
         self._tasks = [asyncio.create_task(self._streamer()), asyncio.create_task(self._poller())]

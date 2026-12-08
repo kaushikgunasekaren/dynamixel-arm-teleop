@@ -117,8 +117,8 @@ half a turn either way: the base cable limits it to ±150°.
 | Joint sliders | Move one joint |
 | Yellow ball arrows | Drag the tool tip; the arm follows |
 | Cartesian target + Move (IK) | Type an X/Y/Z position in mm and go there |
-| Speed | Caps every joint's speed (100% = 60°/s) |
-| Stop | Freeze in place |
+| Speed | Caps every joint's speed (100% = 60°/s); moves always speed up and slow down gently |
+| Stop | Brake to a stop (takes a fraction of a second, no jolt) |
 | E-STOP / space bar | Cut all torque (arm falls) |
 
 ## Optional: control from a phone
@@ -135,7 +135,7 @@ The GUI demo above is the one to show. To let someone drive from a phone on the 
    the phone and enter the code.
 
 **Do not use** the trained reach policy (`isaac/run_policy.py`) or the Bluetooth button: neither
-has been tested on the calibrated arm.
+has been tested on the calibrated arm. (Bluetooth also needs a PIN, which is not in the repo.)
 
 ## Shut down
 

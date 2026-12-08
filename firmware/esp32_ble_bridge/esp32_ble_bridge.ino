@@ -19,8 +19,15 @@
  *   XIAO GND               --  OpenRB GND
  *   Power the XIAO from its own USB-C, never from the OpenRB's 12 V.
  *
+ * PIN: every Bluetooth connection starts LOCKED. Nothing is forwarded to the arm (and no
+ * replies come back) until the client sends "PIN <code>" and gets "OK". Three wrong PINs
+ * drop the connection and lock the bridge for 30 s, so the PIN can't be guessed quickly.
+ * The PIN is set in ble_pin.h (copy ble_pin.h.example), which is kept out of git.
+ * Note: the PIN only stops strangers from driving the arm; it travels unencrypted, so
+ * someone sniffing the radio could read it.
+ *
  * For testing without a phone, lines typed into the XIAO's USB serial monitor
- * (115200 baud) are forwarded to the OpenRB too.
+ * (115200 baud) are forwarded to the OpenRB too (no PIN: that needs the USB cable).
  *
  * Uses the BLEStream class of the ESP32 Arduino core 4.x (library "BLE").
  * Flash: arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32S3 firmware/esp32_ble_bridge
@@ -28,6 +35,12 @@
  */
 #include <Arduino.h>
 #include <BLE.h>
+
+#if __has_include("ble_pin.h")
+#include "ble_pin.h"            // #define BLE_PIN "123456" - your own PIN, not in git
+#else
+#error "Copy ble_pin.h.example to ble_pin.h in this folder and set your own BLE_PIN"
+#endif
 
 #define DEVICE_NAME "DXL-Arm"
 
@@ -48,12 +61,65 @@ const uint32_t LINE_TIMEOUT_MS = 80;
 bool lineOpen = false;
 uint32_t lastByteMs = 0;
 
+// PIN lock (see the top of this file)
+const int MAX_PIN_TRIES = 3;
+const uint32_t LOCKOUT_MS = 30000;
+volatile bool unlocked = false;           // reset on every connect/disconnect
+int badTries = 0;
+uint32_t lockoutUntil = 0;
+bool kickPending = false;                 // drop the connection from loop(), not a callback
+volatile uint16_t connHandle = 0;
+String authLine;                          // line being received while locked
+
+void bleReply(const char *msg) {
+  if (!ble.isConnected()) return;
+  ble.write((const uint8_t *)msg, strlen(msg));
+  ble.write((const uint8_t *)"\n", 1);
+}
+
+// Compare without stopping at the first wrong character (no timing hint)
+bool pinMatches(const String &given) {
+  const char *want = BLE_PIN;
+  size_t n = strlen(want);
+  uint8_t diff = given.length() != n;
+  for (size_t i = 0; i < n; i++) diff |= (uint8_t)(i < given.length() ? given[i] : 0) ^ (uint8_t)want[i];
+  return diff == 0;
+}
+
+// A whole line arrived while locked: it must be "PIN <code>"
+void handleLockedLine(String line) {
+  line.trim();
+  if (line.length() == 0) return;
+  if (millis() < lockoutUntil) { bleReply("ERR locked out, try again later"); kickPending = true; return; }
+  if (!line.startsWith("PIN ") && !line.startsWith("pin ")) { bleReply("ERR locked: send PIN <code> first"); return; }
+  if (pinMatches(line.substring(4))) {
+    unlocked = true;
+    badTries = 0;
+    Serial.println("[ble] PIN ok, unlocked");
+    bleReply("OK");
+  } else {
+    badTries++;
+    Serial.printf("[ble] wrong PIN (%d/%d)\n", badTries, MAX_PIN_TRIES);
+    bleReply("ERR wrong PIN");
+    if (badTries >= MAX_PIN_TRIES) {
+      badTries = 0;
+      lockoutUntil = millis() + LOCKOUT_MS;
+      kickPending = true;
+    }
+  }
+}
+
 void setup() {
   Serial.begin(115200);                                   // USB serial monitor (debug)
   openrb.begin(OPENRB_BAUD, SERIAL_8N1, PIN_RX, PIN_TX);
 
-  ble.onConnect([](const BLEConnInfo &) { Serial.println("[ble] connected"); });
+  ble.onConnect([](const BLEConnInfo &info) {
+    connHandle = info.getHandle();
+    unlocked = false;                                     // every connection starts locked
+    Serial.println("[ble] connected (locked until PIN)");
+  });
   ble.onDisconnect([](const BLEConnInfo &, uint8_t) {
+    unlocked = false;
     Serial.println("[ble] disconnected");
     // Make sure the arm doesn't keep a half-received command
     openrb.write('\n');
@@ -72,8 +138,29 @@ void setup() {
 }
 
 void loop() {
-  // Bluetooth -> OpenRB
-  while (ble.available()) {
+  // Too many wrong PINs: drop the connection (done here, outside the BLE callbacks)
+  if (kickPending) {
+    kickPending = false;
+    delay(50);                                            // let the ERR reply go out first
+    BLE.createServer().disconnect(connHandle);
+    Serial.println("[ble] dropped the connection (PIN lockout)");
+  }
+
+  // Bluetooth while locked: collect one line and check it is the PIN; forward nothing
+  while (!unlocked && ble.available()) {
+    int c = ble.read();
+    if (c < 0) break;
+    lastByteMs = millis();
+    if (c == '\n' || c == '\r') { handleLockedLine(authLine); authLine = ""; }
+    else if (authLine.length() < 64) authLine += (char)c;
+  }
+  if (!unlocked && authLine.length() && millis() - lastByteMs > LINE_TIMEOUT_MS) {
+    handleLockedLine(authLine);                           // apps that send no line ending
+    authLine = "";
+  }
+
+  // Bluetooth -> OpenRB (only once the PIN was accepted)
+  while (unlocked && ble.available()) {
     int c = ble.read();
     if (c < 0) break;
     openrb.write((uint8_t)c);
@@ -96,7 +183,7 @@ void loop() {
   while (openrb.available() && n < sizeof(buf)) buf[n++] = openrb.read();
   if (n) {
     Serial.write(buf, n);
-    if (ble.isConnected()) ble.write(buf, n);             // split into BLE packets by the library
+    if (ble.isConnected() && unlocked) ble.write(buf, n); // split into BLE packets by the library
   }
 
   delay(2);

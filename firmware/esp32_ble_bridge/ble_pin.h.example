@@ -1,0 +1,4 @@
+// Copy this file to ble_pin.h (same folder) and set your own PIN.
+// ble_pin.h is listed in .gitignore so the real PIN never ends up on GitHub.
+// Any length works; 6+ digits is sensible. Clients send it as "PIN <code>".
+#define BLE_PIN "000000"
