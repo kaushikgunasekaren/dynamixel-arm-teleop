@@ -45,12 +45,17 @@ It is shared by the project team and kept out of this public repo until the team
 - [x] Gripper stall guard (stops squeezing before the XL-320 trips overload) + `reboot` command / GUI button for latched servo errors
 - [x] Bus reads/writes retry (with a port flush) on a dropped XL-320 reply
 
+- [x] Rebuild recalibrated (2026-12-09): J2 horn re-seated at the servo centre (+ Homing Offset −69), J3 Homing Offset +8 and
+      direction flipped, new limits (J2 −99..104, J3 −103..103, J4 −141..149, J5 −125..108, gripper −22..28); OpenRB flashed
+- [x] Power: one daisy chain with the buck inline after ID 3 (XM 12 V, XL 7.2 V verified)
+- [x] Demo: `tools/demo.sh` (phone GUI over Wi-Fi + Bluetooth link + Isaac Sim mirror `isaac/mirror.py`)
+
 ## To do
 
 1. [x] **Retrained reach policy run on the real arm** (2026-12-07, reassembled arm, USB, from HOME):
        (−0.08, −0.36, 0.20) held at 8.9 mm median, (0.05, −0.34, 0.15) at 12.4 mm with the elbow on its
        67° limit. Error is mostly gravity sag (tool ~8 mm low). Next: XM integral gain and/or real2sim.
-1b. [ ] **Run the policy retrained for the new J2/J3 limits on the real arm.** Retrained 2026-12-07 late
+1b. [ ] **Retrain for the rebuilt arm's limits (2026-12-09), then run on the real arm.** Previous: Retrained 2026-12-07 late
        (seed 7, `training/reach_run_2026-12-07c/`): Isaac 5.8 mm / 100%; `server.py --sim` 2–5 mm median on
        4 of 7 targets, 9–12 mm on two, 17 mm at the far high corner (0, −0.38, 0.24).
 2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.

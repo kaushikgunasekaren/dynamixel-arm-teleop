@@ -34,9 +34,11 @@ PROTOCOL = 2.0
 
 # ---- Arm joints (base -> tool) ----------------------------------------------
 # zero_tick:  raw encoder value when the joint is at 0 (arm vertical) - set by calibration
-#             (calibrated 2026-12-04 with the arm vertical; J1 and J3 horns refitted with the
-#             servo at centre. ID 2 has a servo-side Homing Offset of -38, included in its reading.
-#             Homing Offset is ignored by the XM430s on firmware v46 (IDs 1 and 3))
+#             (recalibrated 2026-12-09 after the rebuild, arm vertical). The XM430s (J1-J3) hold
+#             one turn (0-4095) in position mode, so a joint's whole range must fit around its
+#             zero: J2 and J3 use the servo's Homing Offset register (EEPROM, written by hand with
+#             torque off) so vertical reads 2048. A servo that has turned past one full turn
+#             counts multi-turn and ignores a new offset until it is rebooted/power-cycled.
 # direction:  +1/-1 so the servo's positive rotation matches `axis` - set by calibration
 # limits:     joint range in radians, measured from vertical. Placeholders shifted from the CAD-zero
 #             values and cut to what each servo can reach from its zero_tick (position mode:
@@ -49,38 +51,40 @@ _J4_AXIS = (0.0, -math.sin(40 * DEG), -math.cos(40 * DEG))
 
 JOINTS = [
     dict(name="J1 base yaw", model="XM430", id=1, zero_tick=2048, direction=+1,   # horn refitted at centre 2026-12-04
-         limits=(-90 * DEG, 90 * DEG),     # no hard stop: the base cable sets this; +/-90 chosen 2026-12-07
+         limits=(-90 * DEG, 90 * DEG),     # no hard stop: the base cable sets this; +/-90 (re-checked 2026-12-09)
          origin_xyz=(0.0, 0.0, 0.0431), origin_rpy=(0, 0, 0), axis=(0, 0, 1), mesh="link1"),
-    dict(name="J2 shoulder", model="XM430", id=2, zero_tick=2062, direction=-1,   # re-read 2026-12-04 (servo also has Homing Offset -38)
-         # direction flipped 2026-12-07: the servo was turned round at reassembly to match the CAD
-         limits=(-69 * DEG, 90 * DEG),     # re-measured 2026-12-07 (late, parts moved): hard stops at -74 / +96 (5 deg margin)
+    dict(name="J2 shoulder", model="XM430", id=2, zero_tick=2048, direction=-1,
+         # rebuilt 2026-12-09, horn re-seated at the servo centre: Homing Offset -69 (in the servo) makes vertical
+         # read 2048, the middle of its one-turn position range; direction unchanged
+         limits=(-99 * DEG, 104 * DEG),    # rebuilt 2026-12-09: hard stops at -104.5 / +109 (5 deg margin)
          origin_xyz=(0.0, 0.0, 0.0416), origin_rpy=(-50 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link2"),   # upper arm leans 50 deg in CAD
-    dict(name="J3 elbow", model="XM430", id=3, zero_tick=2048, direction=+1,   # horn refitted at centre 2026-12-04
-         # direction flipped 2026-12-07: the servo was turned round at reassembly to match the CAD
-         limits=(-91 * DEG, 92 * DEG),     # re-measured 2026-12-07 (late, parts moved): hard stops at -97 / +97 (5 deg margin)
+    dict(name="J3 elbow", model="XM430", id=3, zero_tick=2048, direction=-1,
+         # rebuilt 2026-12-09: Homing Offset +8 in the servo makes vertical read 2048; the
+         # direction flipped in the rebuild (bending forward now lowers the servo position)
+         limits=(-103 * DEG, 103 * DEG),   # rebuilt 2026-12-09: hard stops at -108 / +108 (5 deg margin)
          origin_xyz=(0.0, -0.1556, 0.1306), origin_rpy=(-90 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link3"),   # elbow bent 90 deg in CAD
     dict(name="J4 forearm roll", model="XL320", id=4, zero_tick=499, direction=+1,   # servo replaced; zero matched to the 3D model 2026-12-04
-         limits=(-105 * DEG, 142 * DEG),   # re-measured 2026-12-07: stops at -110 / +147 (5 deg margin)
+         limits=(-141 * DEG, 149 * DEG),   # rebuilt 2026-12-09: no hard stop; the XL-320's 300 deg travel ends at -146 / +154
          # The forearm (J4 onward) is mounted half a turn round from the CAD (reassembly, kept on
          # purpose 2026-12-07): origin_rpy is a 180 deg roll about this joint's axis, so at
          # J4 = 0 the wrist and gripper face the opposite way to the CAD drawing.
          origin_xyz=(0.0, -0.0996, -0.1187), origin_rpy=(80 * DEG, 0, math.pi),
          axis=_J4_AXIS, mesh="link4"),
     dict(name="J5 wrist pitch", model="XL320", id=5, zero_tick=458, direction=+1,
-         limits=(-120 * DEG, 109 * DEG),   # re-measured 2026-12-07: stops at -125 / +114 (5 deg margin)
+         limits=(-125 * DEG, 108 * DEG),   # rebuilt 2026-12-09: hard stops at -130 / +113 (5 deg margin)
          origin_xyz=(0.0, -0.0231, -0.0275), origin_rpy=(50 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link5"),   # hand bent 50 deg in CAD
 ]
 
 # Gripper jaw: hinged on the hand (link 5); moves the finger only, so it is not in the IK chain
 GRIPPER = dict(name="Gripper", model="XL320", id=6, zero_tick=166, direction=+1,
-               # re-measured 2026-12-07: jaws touch at -22, fully open at +152 (0 is nearly closed;
+               # rebuilt 2026-12-09: jaws touch at -22, fully open at +31 (0 is nearly closed;
                # the CAD drew the jaw 26 mm open at 0, so the 3D finger is not exact)
-               limits=(-22 * DEG, 147 * DEG),
+               limits=(-22 * DEG, 28 * DEG),
                origin_xyz=(0.0241, -0.0305, 0.0), origin_rpy=(0, 0, 0), axis=(0, 0, 1), mesh="finger",
-               open=110 * DEG, closed=-20 * DEG)   # closed stops just short of the jaws touching
+               open=26 * DEG, closed=-20 * DEG)   # closed stops just short of the jaws touching
 
 BASE_MESH = "base"
 

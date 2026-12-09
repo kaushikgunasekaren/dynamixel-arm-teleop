@@ -240,7 +240,7 @@ class Controller:
     def snapshot(self):
         """The 'state' message sent to every GUI client 20 times a second."""
         with self.lock:
-            q_meas, q_target = self.q_meas.copy(), self.q_target.copy()
+            q_meas, q_target, q_cmd = self.q_meas.copy(), self.q_target.copy(), self.q_cmd.copy()
         # FK of the measured pose (the solid arm in the 3D view) and of the target
         # (the transparent copy). Only the arm joints go into FK, not the gripper.
         frames = arm.fk_all(q_meas[:arm.n])
@@ -248,6 +248,7 @@ class Controller:
         return dict(
             type="state",
             q=q_meas.tolist(), q_target=q_target.tolist(),
+            q_cmd=q_cmd.tolist(),       # the smoothed trajectory being sent (isaac/mirror.py --source cmd)
             frames=[f.tolist() for f in frames],
             target_frames=[f.tolist() for f in arm.fk_all(q_target[:arm.n])],
             tcp=dict(xyz=xyz.tolist(), rpy=rpy.tolist()),

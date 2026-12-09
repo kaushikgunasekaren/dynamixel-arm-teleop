@@ -79,18 +79,18 @@ struct Joint {
 
 // Mirrors robot_config.py: JOINTS + GRIPPER (ID order 1..6)
 Joint JOINTS[] = {
-  {"J1 base yaw",     1, &MODEL_XM430, 2048, +1,  -90,  90},   // cable limit (2026-12-07)
-  {"J2 shoulder",     2, &MODEL_XM430, 2062, -1,  -69,  90},   // direction flipped 2026-12-07; limits re-measured 2026-12-07 late
-  {"J3 elbow",        3, &MODEL_XM430, 2048, +1,  -91,  92},   // direction flipped 2026-12-07; limits re-measured 2026-12-07 late
-  {"J4 forearm roll", 4, &MODEL_XL320,  499, +1, -105, 142},
-  {"J5 wrist pitch",  5, &MODEL_XL320,  458, +1, -120, 109},   // limits re-measured 2026-12-07
-  {"Gripper",         6, &MODEL_XL320,  166, +1,  -22, 147},
+  {"J1 base yaw",     1, &MODEL_XM430, 2048, +1,  -90,  90},   // cable limit
+  {"J2 shoulder",     2, &MODEL_XM430, 2048, -1,  -99, 104},   // rebuilt 2026-12-09 (horn re-seated; servo Homing Offset -69)
+  {"J3 elbow",        3, &MODEL_XM430, 2048, -1, -103, 103},   // rebuilt 2026-12-09 (Homing Offset +8, direction flipped)
+  {"J4 forearm roll", 4, &MODEL_XL320,  499, +1, -141, 149},   // rebuilt 2026-12-09: servo travel
+  {"J5 wrist pitch",  5, &MODEL_XL320,  458, +1, -125, 108},   // rebuilt 2026-12-09
+  {"Gripper",         6, &MODEL_XL320,  166, +1,  -22,  28},   // rebuilt 2026-12-09: opens to +31
 };
 // robot_config.HOME in degrees, measured from vertical (ID order 1..6): like the CAD pose,
 // but the elbow bracket stops J3 at ~70 deg, so elbow 65 and the wrist makes up the rest
 const float HOME_DEG[] = {0, 50, 65, 0, 25, 0};   // J5 +25: forearm mounted half a turn round (2026-12-07)
 const int N_JOINTS = sizeof(JOINTS) / sizeof(JOINTS[0]);
-const float GRIPPER_OPEN_DEG  = 110;   // robot_config.GRIPPER["open"]
+const float GRIPPER_OPEN_DEG  = 26;    // robot_config.GRIPPER["open"]
 const float GRIPPER_CLOSE_DEG = -20;   // robot_config.GRIPPER["closed"]
 
 Dynamixel2Arduino dxl(DXL_BUS);

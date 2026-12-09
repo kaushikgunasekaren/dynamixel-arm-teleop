@@ -150,8 +150,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (0.9063078, -0.4226182, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -69
-            float physics:upperLimit = 90
+            float physics:lowerLimit = -99
+            float physics:upperLimit = 104
             custom float urdf:limit:effort = 4.1
         }
 
@@ -174,8 +174,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (-0.70710677, 0.70710677, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -91
-            float physics:upperLimit = 92
+            float physics:lowerLimit = -103
+            float physics:upperLimit = 103
             custom float urdf:limit:effort = 4.1
         }
 
@@ -198,8 +198,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (5.6121774e-14, 0.70710677, -0.45451948, -0.5416752)
             quatf physics:localRot1 = (0.70710677, 0, 0.5416752, -0.4545195)
-            float physics:lowerLimit = -105
-            float physics:upperLimit = 142
+            float physics:lowerLimit = -141
+            float physics:upperLimit = 149
             custom float urdf:limit:effort = 0.39
         }
 
@@ -222,8 +222,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (0.9063078, 0.4226182, -1.4790427e-16, 1.6041593e-16)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -120
-            float physics:upperLimit = 109
+            float physics:lowerLimit = -125
+            float physics:upperLimit = 108
             custom float urdf:limit:effort = 0.39
         }
 
@@ -247,7 +247,7 @@ over "dxl_arm"
             quatf physics:localRot0 = (1, 0, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
             float physics:lowerLimit = -22
-            float physics:upperLimit = 147
+            float physics:upperLimit = 28
             custom float urdf:limit:effort = 0.39
         }
 

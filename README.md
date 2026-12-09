@@ -49,8 +49,8 @@ The GUI can also be opened from a phone or another laptop on the same WiFi.
 ## Hardware
 
 ```
-laptop ──USB──► OpenRB-150 (usb_to_dynamixel pass-through) ──TTL bus──► XM430 ×3 (12 V)
-                                                             └─adapter─► XL-320 ×3 (7.4 V buck)
+laptop ──USB──► OpenRB-150 ──TTL bus──► XM430 ID1 ─► ID2 ─► ID3 ─► buck (12 → 7.4 V) ─► XL-320 ID4 ─► ID5 ─► ID6
+  └──Bluetooth──► XIAO ESP32-S3 ──UART──┘  (bridge; the laptop over USB has priority)
 ```
 
 - The OpenRB-150 runs the ROBOTIS `usb_to_dynamixel` sketch (`firmware/`). The PC
@@ -65,8 +65,11 @@ laptop ──USB──► OpenRB-150 (usb_to_dynamixel pass-through) ──TTL b
   | 4 | XL-320 | J4 forearm roll (axis along the forearm) |
   | 5 | XL-320 | J5 wrist pitch |
   | 6 | XL-320 | gripper jaw (not part of the IK chain) |
-- **The XL-320 is rated 7.4 V.** The OpenRB passes VIN (12 V) to every port, so the
-  XL-320s get data and ground from the board and power from a separate buck converter.
+- **The XL-320 is rated 7.4 V.** The OpenRB passes VIN (12 V) to every port, so the bus is one
+  daisy chain with a buck converter wired in after ID 3 (since 2026-12-09): the XM430s run on
+  12 V, the buck passes data and ground through and feeds the XL-320s 7.4 V. `server.py` shows
+  each servo's supply voltage (XM ~12 V, XL ~7.2 V); an XL-320 reading 12 V means the buck is
+  bypassed: cut power at once.
 
 ## Quick start
 
@@ -93,6 +96,19 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 .venv/bin/python dxl_setup.py set-baud --baud 57600 2     # move it to 1 Mbps
 ```
 
+## Demo: phone GUI + Isaac Sim mirror
+
+```bash
+tools/demo.sh            # arm over Bluetooth; add --usb to use the cable instead
+```
+
+It starts `server.py --ble --lan` and `isaac/mirror.py`, and prints the address, a QR code and a
+6-digit access code for the phone. On the phone, open the address (any browser: the laptop does
+the Bluetooth), enter the code and drive the arm; the Isaac Sim window on the laptop shows the
+real arm live (measured servo positions, with a red dot on the IK target while the arm moves to
+it). Phone and laptop must be on the same network: on campus Wi-Fi use the phone's hotspot.
+Ctrl+C ends the demo and turns torque off, so rest the arm first.
+
 ## Code layout
 
 | File | Purpose |
@@ -103,8 +119,11 @@ Shift+middle-drag pans, and the scroll wheel zooms. Left-drag is reserved for th
 | `model/mass_props.json` | Per-part volume and centre of mass, for the physics model |
 | `tools/make_urdf.py` | Generates `model/arm.urdf` from `robot_config.py`, the meshes and mass properties |
 | `tools/build_isaac_model.sh` | URDF → USD with Isaac Lab, then the simulation check (one command) |
+| `tools/demo.sh` | The demo: server (Bluetooth or USB, phone GUI over Wi-Fi) + Isaac Sim mirror |
+| `tools/calibrate.py` | After a rebuild: raw zero ticks in the calibration pose, live angles and limit sweeps |
 | `model/usd/arm/arm.usda` | The robot for Isaac Sim / Isaac Lab (fixed base, 5 joints + gripper, `tcp` frame) |
 | `isaac/arm_cfg.py`, `isaac/check_sim.py` | Isaac Lab `ArticulationCfg` and a sim-vs-FK check (see `isaac/README.md`) |
+| `isaac/mirror.py` | Live Isaac Sim copy of the real arm (listens to `server.py`; drives nothing) |
 | `isaac/dxl_reach.py`, `isaac/train_reach.py`, `isaac/export_policy.py`, `isaac/run_policy.py` | Reach task, training launcher, policy export, and the sim2real bridge that runs the policy through `server.py` |
 | `model/reach_policy.npz` | Trained reach policy (NumPy weights) |
 | `training/reach_run_2026-12-07c/` | The current policy's full Isaac Lab PPO run (J2/J3 re-measured, seed 7): checkpoints, TensorBoard log, env/agent params. Older runs: `reach_run_2026-12-07b/` (elbow limit 67°), `reach_run_2026-12-07/` (before the reassembly), `reach_run_2026-12-01/` (first policy) |
