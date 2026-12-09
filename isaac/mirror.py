@@ -41,6 +41,10 @@ parser.add_argument("--server", default="ws://localhost:8000/ws", help="server.p
 parser.add_argument("--source", choices=("meas", "cmd"), default="meas",
                     help="meas = measured servo positions, cmd = commanded trajectory")
 parser.add_argument("--smooth", type=float, default=0.1, help="display filter time constant (s)")
+parser.add_argument("--screenshot", help="save the viewport to this PNG after ~10 s, then exit (for checking the scene)")
+parser.add_argument("--screenshot-after", type=float, default=10.0, help="seconds after connecting")
+parser.add_argument("--plain", action="store_true", help="bare grid scene (no table, props or trail)")
+parser.add_argument("--trail", type=float, default=6.0, help="seconds of tool-tip trail to show (0 = off)")
 add_launcher_args(parser)
 args_cli = parser.parse_args()
 
@@ -97,16 +101,57 @@ class StateFeed:
             return self.state, self.stamp
 
 
+def build_stage():
+    """A small studio: the arm on a wooden tabletop over a dark floor, soft three-point
+    lighting, and the show's pick (green) and place (blue) pads. Shapes only (no asset
+    downloads), visual only (no colliders: the mirror poses the arm kinematically)."""
+    look = lambda rgb, rough=0.6, metal=0.0: sim_utils.PreviewSurfaceCfg(
+        diffuse_color=rgb, roughness=rough, metallic=metal)
+    table_top = 0.0                       # the base plate's underside = base frame origin (show.TABLE_Z)
+    parts = {
+        "/World/Studio/floor": (sim_utils.CuboidCfg(size=(8.0, 8.0, 0.02), visual_material=look((0.07, 0.075, 0.085), 0.9)),
+                                (0.0, 0.0, table_top - 0.75 - 0.01)),
+        "/World/Studio/table": (sim_utils.CuboidCfg(size=(1.0, 0.75, 0.035), visual_material=look((0.42, 0.27, 0.16), 0.55)),
+                                (0.0, -0.12, table_top - 0.0175)),
+        "/World/Studio/mat": (sim_utils.CuboidCfg(size=(0.6, 0.42, 0.002), visual_material=look((0.13, 0.15, 0.18), 0.8)),
+                              (0.0, -0.2, table_top + 0.001)),
+        "/World/Studio/pick_pad": (sim_utils.CylinderCfg(radius=0.035, height=0.003, visual_material=look((0.2, 0.75, 0.35), 0.4)),
+                                   (0.15, -0.22, table_top + 0.0035)),
+        "/World/Studio/place_pad": (sim_utils.CylinderCfg(radius=0.035, height=0.003, visual_material=look((0.25, 0.45, 0.95), 0.4)),
+                                    (-0.15, -0.22, table_top + 0.0035)),
+    }
+    # dark backdrop walls behind the arm (the camera looks from the front right)
+    wall = look((0.09, 0.1, 0.12), 0.95)
+    parts["/World/Studio/wall_back"] = (sim_utils.CuboidCfg(size=(8.0, 0.05, 4.0), visual_material=wall), (0.0, 2.5, 1.2))
+    parts["/World/Studio/wall_left"] = (sim_utils.CuboidCfg(size=(0.05, 8.0, 4.0), visual_material=wall), (-2.5, 0.0, 1.2))
+    for i, (x, y) in enumerate(((0.47, 0.22), (-0.47, 0.22), (0.47, -0.5), (-0.47, -0.5))):
+        parts[f"/World/Studio/leg{i}"] = (sim_utils.CuboidCfg(size=(0.04, 0.04, 0.73), visual_material=look((0.2, 0.2, 0.22), 0.4, 0.6)),
+                                         (x, y, table_top - 0.035 - 0.365))
+    for path, (c, pos) in parts.items():
+        c.func(path, c, translation=pos)
+    lights = {
+        "/World/Studio/dome": (sim_utils.DomeLightCfg(intensity=450.0, color=(0.75, 0.8, 0.9), visible_in_primary_ray=False), (0, 0, 0)),
+        "/World/Studio/key": (sim_utils.SphereLightCfg(intensity=60000.0, radius=0.25, color=(1.0, 0.95, 0.88)), (0.9, -1.1, 1.3)),
+        "/World/Studio/fill": (sim_utils.SphereLightCfg(intensity=15000.0, radius=0.4, color=(0.8, 0.88, 1.0)), (-1.2, -0.8, 0.8)),
+        "/World/Studio/rim": (sim_utils.SphereLightCfg(intensity=40000.0, radius=0.2, color=(0.7, 0.85, 1.0)), (0.0, 1.0, 1.0)),
+    }
+    for path, (c, pos) in lights.items():
+        c.func(path, c, translation=pos)
+
+
 def main():
     feed = StateFeed(args_cli.server)
     # 60 Hz is plenty for a display; physics only has to hold the pose we write each step
     sim_cfg = sim_utils.SimulationCfg(device=args_cli.device, dt=1.0 / 60.0)
     with launch_simulation(sim_cfg, args_cli):
         sim = SimulationContext(sim_cfg)
-        ground = sim_utils.GroundPlaneCfg()
-        ground.func("/World/ground", ground)
-        light = sim_utils.DomeLightCfg(intensity=2500.0)
-        light.func("/World/light", light)
+        if args_cli.plain:
+            ground = sim_utils.GroundPlaneCfg()
+            ground.func("/World/ground", ground)
+            light = sim_utils.DomeLightCfg(intensity=2500.0)
+            light.func("/World/light", light)
+        else:
+            build_stage()
         robot_cfg = DXL_ARM_CFG.replace(prim_path="/World/Robot") if hasattr(DXL_ARM_CFG, "replace") else DXL_ARM_CFG
         robot_cfg.prim_path = "/World/Robot"
         robot = Articulation(robot_cfg)
@@ -114,9 +159,16 @@ def main():
         marker_cfg = SPHERE_MARKER_CFG.replace(prim_path="/Visuals/target")
         marker_cfg.markers["sphere"].radius = 0.012
         target_marker = VisualizationMarkers(marker_cfg)
+        # tool-tip trail: small glowing dots along the last few seconds of motion
+        trail_cfg = SPHERE_MARKER_CFG.replace(prim_path="/Visuals/trail")
+        trail_cfg.markers["sphere"].radius = 0.0035
+        trail_cfg.markers["sphere"].visual_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.0, 0.75, 1.0), emissive_color=(0.0, 0.5, 0.9))
+        trail_marker = VisualizationMarkers(trail_cfg)
+        trail, trail_len = [], int(args_cli.trail * 20)       # sampled at ~20 Hz
         sim.reset()
         # look at the arm from the front-left, a little above the table (the arm reaches along -Y)
-        sim.set_camera_view(eye=(0.55, -0.75, 0.45), target=(0.0, -0.2, 0.15))
+        sim.set_camera_view(eye=(0.62, -0.88, 0.5), target=(0.0, -0.12, 0.2))
 
         names = robot.joint_names
         # robot_config order [J1..J5, gripper] -> simulator joint order
@@ -127,6 +179,7 @@ def main():
         shown = np.array(cfg.HOME, dtype=np.float32)        # what is on screen now
         last_note, hide = 0.0, np.array([[0.0, 0.0, -10.0]])   # marker parked out of sight
         last_report = 0.0
+        frame = 0
 
         while sim.is_running():
             state, stamp = feed.latest()
@@ -139,6 +192,21 @@ def main():
                 tcp = np.array(state["tcp"]["xyz"])
                 target_marker.visualize(translations=(tgt[None] if np.linalg.norm(tgt - tcp) > 0.005
                                                       else hide))
+                # trail: the displayed arm's tool point (FK from the server's frames)
+                if trail_len and frame % 3 == 0:
+                    if not trail or np.linalg.norm(tcp - trail[-1]) > 0.002:
+                        trail.append(tcp.copy())
+                    elif len(trail) > 1:
+                        trail.pop(0)                             # fade out while still
+                    del trail[:-trail_len]
+                    trail_marker.visualize(translations=np.array(trail if trail else hide))
+                frame += 1
+                if args_cli.screenshot and frame == int(args_cli.screenshot_after * 60):
+                    from omni.kit.viewport.utility import capture_viewport_to_file, get_active_viewport
+                    capture_viewport_to_file(get_active_viewport(), args_cli.screenshot)
+                if args_cli.screenshot and frame == int(args_cli.screenshot_after * 60) + 60:
+                    print(f"[mirror] saved {args_cli.screenshot}")
+                    break
                 if time.monotonic() - last_report > 5.0:      # a heartbeat in the terminal
                     print("[mirror] showing (deg)", np.round(np.degrees(shown), 1).tolist(),
                           "torque on" if state.get("torque") else "torque off")

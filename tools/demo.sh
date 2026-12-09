@@ -10,6 +10,7 @@
 #   --cmd      the Isaac arm shows the commanded trajectory (smoother) instead of the
 #              measured servo positions
 #   --code N   fixed 6-digit access code for the phone (default: a random one)
+#   --plain    plain Isaac scene (grid floor) instead of the studio table, pads and tool trail
 #
 # The phone and the laptop must be on the same network. Campus Wi-Fi often blocks
 # phone-to-laptop traffic: if the phone can't open the page, turn on the phone's hotspot,
@@ -23,12 +24,13 @@ ISAACLAB="${ISAACLAB:-$HOME/IsaacLab}"
 LOG="${XDG_RUNTIME_DIR:-/tmp}/dxl-demo"
 mkdir -p "$LOG"
 
-LINK=(--ble) SOURCE=meas CODE=()
+LINK=(--ble) SOURCE=meas CODE=() MIRROR_ARGS=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --usb)  LINK=() ;;
         --cmd)  SOURCE=cmd ;;
         --code) CODE=(--code "$2"); shift ;;
+        --plain) MIRROR_ARGS+=(--plain) ;;
         *) echo "unknown option $1 (see the top of $0)"; exit 1 ;;
     esac
     shift
@@ -87,15 +89,26 @@ echo "  Access code:         $ACCESS"
 command -v qrencode > /dev/null && qrencode -t ansiutf8 -m 1 "$URL"
 echo
 
-# 2. the Isaac Sim mirror (takes a minute or two to open the window)
-cd "$ISAACLAB"
-setsid ./_isaac_sim/python.sh "$PROJECT/isaac/mirror.py" --viz kit --source "$SOURCE" > "$LOG/mirror.log" 2>&1 &
-MIRROR_PID=$!
+# 2. the Isaac Sim mirror (takes a minute or two to open the window). If it closes or crashes
+# the demo carries on: the server (and the arm's torque) stay up, and the mirror is
+# reopened automatically after 10 s. Only the server stopping, or Ctrl+C, ends the demo.
 echo "Opening Isaac Sim (mirror log: $LOG/mirror.log). Ctrl+C here ends the demo."
 echo "Server log: $LOG/server.log"
-
-# keep running until either part exits, showing the mirror's status lines
+start_mirror() {
+    (cd "$ISAACLAB" && exec setsid ./_isaac_sim/python.sh "$PROJECT/isaac/mirror.py" --viz kit \
+        --source "$SOURCE" "${MIRROR_ARGS[@]}" >> "$LOG/mirror.log" 2>&1) &
+    MIRROR_PID=$!
+}
+: > "$LOG/mirror.log"
+start_mirror
 tail -n +1 -f "$LOG/mirror.log" | grep --line-buffered "\[mirror\]" &
 TAIL_PID=$!
-wait -n "$SERVER_PID" "$MIRROR_PID" || true
-echo "One part of the demo stopped; see the logs above."
+while kill -0 "$SERVER_PID" 2>/dev/null; do
+    if ! kill -0 "$MIRROR_PID" 2>/dev/null; then
+        echo "The Isaac Sim mirror closed; the server and the arm keep running. Reopening in 10 s."
+        sleep 10
+        kill -0 "$SERVER_PID" 2>/dev/null && start_mirror
+    fi
+    sleep 2
+done
+echo "The server stopped; see $LOG/server.log."

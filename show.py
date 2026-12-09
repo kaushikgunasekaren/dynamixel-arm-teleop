@@ -22,7 +22,7 @@ import robot_config as cfg
 
 DEG = np.pi / 180
 GRIP_OPEN, GRIP_CLOSED = cfg.GRIPPER["open"], cfg.GRIPPER["closed"]
-TABLE_Z = -0.043          # base frame: the base plate's underside sits 43 mm below J1's origin
+TABLE_Z = 0.0             # base frame origin = the base plate's underside, on the table (J1 is 43 mm up)
 MIN_TOOL_Z = TABLE_Z + 0.035   # keep the tool tip 35 mm above the table
 MIN_ELBOW_Z = TABLE_Z + 0.06   # ...and every other joint 60 mm above it
 SHOW_SPEED = 0.6          # fraction of MAX_JOINT_SPEED the show runs at (the real arm too)
