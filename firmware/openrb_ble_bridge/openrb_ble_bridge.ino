@@ -173,8 +173,70 @@ bool setSpeedDeg(Joint &j, float degPerS) {
   return writeReg(j.id, j.model->speedAddr, units, j.model->speedLen);
 }
 
+// ---------------------------------------------------------------------------
+// Gripper stall guard (same rule as server.py's, which only works over USB: over Bluetooth
+// the server never sees the servo's load). Closing on an object, the XL-320 strains against
+// it and trips its overload shutdown (torque off until a reboot). So every GRIP_CHECK_MS the
+// board reads the gripper's load; if it has been above GRIP_STALL_LOAD for GRIP_STALL_MS
+// while still short of its goal, the gripper is re-aimed at where it stopped plus a small
+// squeeze and HELD there: further goals in the same direction (the stream keeps asking for
+// "closed") are clamped to the hold; any goal the other way (open) releases it.
+// ---------------------------------------------------------------------------
+const uint8_t  GRIP_ID         = 6;
+const int32_t  GRIP_STALL_LOAD = 563;      // XL-320 Present Load (0..1023 = 0..100 %): 55 %
+const uint32_t GRIP_STALL_MS   = 250;
+const uint32_t GRIP_CHECK_MS   = 40;
+const float    GRIP_SQUEEZE    = 3.0f;     // deg past the contact point while holding
+bool     gripHold     = false;   // holding an object
+float    gripHoldDeg  = 0;       // the goal being held
+float    gripHoldDir  = 0;       // +1 / -1: the direction that was blocked
+float    gripReqDeg   = NAN;     // the gripper goal last requested (before the guard)
+uint32_t gripStallMs  = 0;       // how long it has been straining
+uint32_t gripCheckAt  = 0;
+
+// Applied to every gripper goal: clamp it to the hold while holding
+float gripperGoal(float deg) {
+  gripReqDeg = deg;
+  if (!gripHold) return deg;
+  if ((deg - gripHoldDeg) * gripHoldDir > 0) return gripHoldDeg;   // still asking to close: hold
+  gripHold = false;                                                // opening: let go
+  return deg;
+}
+
+bool writeGoalDeg(Joint &j, float deg);
+Joint *findJoint(int id);
+
+// Called from loop(): watch the gripper's load and hold it when it stalls on something
+void gripCheck() {
+  uint32_t now = millis();
+  if (now < gripCheckAt || gripHold || isnan(gripReqDeg)) return;
+  if (usbEverActive && now - lastUsbActivity < USB_QUIET_MS) return;   // the laptop owns the bus
+  gripCheckAt = now + GRIP_CHECK_MS;
+  Joint &g = *findJoint(GRIP_ID);
+  int32_t load, tick;
+  useProjectBaud();
+  if (!readReg(GRIP_ID, 41, 2, load) || !readReg(GRIP_ID, g.model->presentAddr, 2, tick)) return;
+  float pos = (tick - g.zeroTick) / g.model->ticksPerDeg * g.direction;
+  float shortBy = gripReqDeg - pos;                                     // still to go
+  if ((load & 0x3FF) > GRIP_STALL_LOAD && fabsf(shortBy) > 0.5f) gripStallMs += GRIP_CHECK_MS;
+  else gripStallMs = 0;
+  if (gripStallMs < GRIP_STALL_MS) return;
+  gripStallMs = 0;
+  float dir = shortBy > 0 ? 1.0f : -1.0f;
+  float hold = pos + (fabsf(shortBy) > GRIP_SQUEEZE + 0.5f ? dir * GRIP_SQUEEZE : 0.0f);
+  hold = constrain(hold, g.minDeg, g.maxDeg);
+  float req = gripReqDeg;
+  gripHold = false;
+  writeGoalDeg(g, hold);           // (goes through gripperGoal, which records it as requested)
+  gripReqDeg = req;                // keep the caller's request for the release check
+  gripHold = true; gripHoldDeg = hold; gripHoldDir = dir;
+  // (no message: Serial is the laptop's raw servo link, and Bluetooth replies are 1:1 with
+  // commands; the GUI sees the gripper stop short of its target)
+}
+
 // Write one joint's goal position in degrees (already clamped to its limits)
 bool writeGoalDeg(Joint &j, float deg) {
+  if (j.id == GRIP_ID) deg = gripperGoal(deg);
   int32_t tick = j.zeroTick + (int32_t)lroundf(j.direction * deg * j.model->ticksPerDeg);
   if (j.model == &MODEL_XL320) tick = constrain(tick, 0, 1023);
   return writeReg(j.id, j.model->goalAddr, tick, j.model->posLen);
@@ -200,6 +262,7 @@ void settleStream() {
 // the XM430s ignore goal positions while torque is off.
 bool moveJoint(Joint &j, float deg) {
   deg = constrain(deg, j.minDeg, j.maxDeg);
+  if (j.id == GRIP_ID) deg = gripperGoal(deg);     // stall guard (see gripCheck)
   int32_t tick = j.zeroTick + (int32_t)lroundf(j.direction * deg * j.model->ticksPerDeg);
   if (j.model == &MODEL_XL320) tick = constrain(tick, 0, 1023);          // XL-320 range is 0..1023
   return applySpeed(j) && setTorque(j, true) &&
@@ -393,6 +456,7 @@ void setup() {
 void loop() {
   passThrough();
   settleStream();
+  gripCheck();
 
   // Collect a line from the ESP32 and run it when the newline arrives
   while (ESP.available()) {
