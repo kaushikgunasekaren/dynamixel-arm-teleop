@@ -74,8 +74,9 @@ laptop ──USB──► OpenRB-150 ──TTL bus──► XM430 ID1 ─► ID2
 ## Quick start
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install fastapi "uvicorn[standard]" dynamixel-sdk pyserial numpy pytest bleak
+tools/setup.sh --dev          # .venv + every Python package (requirements-dev.txt); safe to re-run
+# optional: tools/setup.sh --firmware (Arduino cores/libs), --isaac (Isaac Sim checks), --all
+# by hand instead: python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 .venv/bin/python server.py --sim            # no hardware
 .venv/bin/python server.py                  # real arm on /dev/ttyACM0
@@ -109,6 +110,14 @@ real arm live (measured servo positions, with a red dot on the IK target while t
 it). Phone and laptop must be on the same network: on campus Wi-Fi use the phone's hotspot.
 Ctrl+C ends the demo and turns torque off, so rest the arm first.
 
+**The show.** After *Enable torque*, the GUI's **▶ Play show** button plays a ~70 s routine
+(`show.py`): wake up and look around, wave, pick and place (tool pointing down), draw a circle
+in the air, a forearm twirl and a bow, ending at HOME. It runs through the normal controller
+(limits, speed ramps, joint sync), so the phone's 3D view and the Isaac window follow it live.
+Any other command (a slider, Home, the gizmo, Stop, E-STOP) takes over immediately, and when
+the show ends the arm is yours. Every waypoint and the path into it is checked against the
+joint limits and the table height when the server starts (`tests/test_show.py`).
+
 ## Code layout
 
 | File | Purpose |
@@ -119,6 +128,8 @@ Ctrl+C ends the demo and turns torque off, so rest the arm first.
 | `model/mass_props.json` | Per-part volume and centre of mass, for the physics model |
 | `tools/make_urdf.py` | Generates `model/arm.urdf` from `robot_config.py`, the meshes and mass properties |
 | `tools/build_isaac_model.sh` | URDF → USD with Isaac Lab, then the simulation check (one command) |
+| `show.py` | The demo routine behind the GUI's Play show button |
+| `tools/setup.sh` | Fresh-clone setup: `.venv` + `requirements*.txt`; `--firmware` Arduino cores/libs, `--isaac` Isaac checks, `--cad` CAD tool env |
 | `tools/demo.sh` | The demo: server (Bluetooth or USB, phone GUI over Wi-Fi) + Isaac Sim mirror |
 | `tools/calibrate.py` | After a rebuild: raw zero ticks in the calibration pose, live angles and limit sweeps |
 | `model/usd/arm/arm.usda` | The robot for Isaac Sim / Isaac Lab (fixed base, 5 joints + gripper, `tcp` frame) |

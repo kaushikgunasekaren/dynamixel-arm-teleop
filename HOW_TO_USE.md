@@ -75,8 +75,9 @@ laptop ──USB──► OpenRB-150 ──port A──► XM430 ID 1 ─► XM4
 **Project environment** (Python 3.12+):
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install fastapi "uvicorn[standard]" dynamixel-sdk pyserial numpy pytest websockets
+tools/setup.sh --dev          # .venv + every Python package (requirements-dev.txt); safe to re-run
+# optional: tools/setup.sh --firmware (Arduino cores/libs), --isaac (Isaac Sim checks), --all
+# by hand instead: python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q tests          # should all pass
 ```
 

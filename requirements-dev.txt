@@ -1,0 +1,4 @@
+# Everything in requirements.txt plus the test runner.
+# (tests/test_sim_js.py also needs Node.js 18+ on the PATH; it is skipped without it.)
+-r requirements.txt
+pytest>=7

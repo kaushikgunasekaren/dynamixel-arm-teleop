@@ -37,12 +37,12 @@ You need **Python 3.12 or newer** and **git**, plus Chrome or Firefox. Do this a
    macOS / Linux:
    ```bash
    python3 -m venv .venv
-   .venv/bin/pip install fastapi "uvicorn[standard]" dynamixel-sdk pyserial numpy websockets
+   .venv/bin/pip install -r requirements.txt     # or simply: tools/setup.sh
    ```
    Windows (PowerShell):
    ```powershell
    py -m venv .venv
-   .venv\Scripts\pip install fastapi "uvicorn[standard]" dynamixel-sdk pyserial numpy websockets
+   .venv\Scripts\pip install -r requirements.txt
    ```
 3. **Linux only:** let your user open the USB port, then log out and back in:
    ```bash

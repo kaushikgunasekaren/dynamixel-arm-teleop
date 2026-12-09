@@ -1,0 +1,4 @@
+# Only for tools/step_to_model.py (CAD/ARM.step -> static/meshes). Needs Python 3.12 (OpenCascade wheels);
+# tools/setup.sh --cad makes a separate environment for it in .venv-cad/.
+cadquery-ocp
+numpy

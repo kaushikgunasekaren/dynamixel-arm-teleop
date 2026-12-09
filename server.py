@@ -47,6 +47,7 @@ import robot_config as cfg
 from motion import smooth_step, stopping_point, sync_limits
 from dxl_bus import DxlBus, SimBus, BusError
 from kinematics import Arm, pose_to_T, T_to_pose
+from show import Show
 
 ROOT = Path(__file__).parent
 # The arm's kinematic model (5 joints + tool point). Rebuilt in main() for --bench,
@@ -267,6 +268,7 @@ class Controller:
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 ctl: Controller | None = None     # created in main() once the bus is up
+show: Show | None = None          # the demo routine (show.py), created with ctl
 ACCESS_CODE: str | None = None   # set in --lan mode; required for non-local clients
 
 
@@ -312,7 +314,7 @@ async def ws(sock: WebSocket):
     async def pump():
         # push a fresh state 20 times a second, independently of incoming commands
         while True:
-            await sock.send_text(json.dumps(ctl.snapshot()))
+            await sock.send_text(json.dumps({**ctl.snapshot(), "show": show.state()}))
             await asyncio.sleep(0.05)
 
     task = asyncio.create_task(pump())
@@ -333,8 +335,20 @@ async def ws(sock: WebSocket):
 def handle(msg):
     """Commands from the GUI. Returns an optional reply dict."""
     kind = msg.get("cmd")
+    # any command that moves the arm (or Stop / E-STOP / torque) takes over from the show
+    if show.running and kind not in ("show", "speed"):
+        show.stop()
     try:
-        if kind == "torque":
+        if kind == "show":
+            # {"action": "play"} the demo routine (show.py) | {"action": "stop"}
+            if msg.get("action") == "stop":
+                show.stop(brake=True)
+            else:
+                try:
+                    show.start()
+                except RuntimeError as e:
+                    return dict(type="error", msg=str(e))
+        elif kind == "torque":
             ctl.set_torque(bool(msg["on"]))
         elif kind == "estop":
             ctl.set_torque(False)
@@ -423,7 +437,7 @@ def lan_ip():
 
 
 def main():
-    global ctl
+    global ctl, show
     ap = argparse.ArgumentParser()
     ap.add_argument("--sim", action="store_true", help="no hardware")
     ap.add_argument("--port", default=cfg.PORT)
@@ -471,6 +485,7 @@ def main():
             raise SystemExit("Some servos did not respond - check IDs, baud, power.")
         bus.setup()                               # operating mode, speed limits, torque off
     ctl = Controller(bus)
+    show = Show(ctl, arm)
     print(f"Open http://localhost:{a.http_port}  "
           f"({'SIM' if a.sim else 'Bluetooth ' + a.ble_name if a.ble else a.port})")
     if a.lan:

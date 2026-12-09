@@ -1,0 +1,10 @@
+# Python packages for the control software (server.py, GUI backend, tools, tests' runtime).
+# Install with:  tools/setup.sh   (or: python -m venv .venv && .venv/bin/pip install -r requirements.txt)
+# Tested with Python 3.12-3.14 on Linux; Python 3.10+ should work.
+numpy>=1.24
+fastapi>=0.110             # web GUI backend (server.py)
+uvicorn[standard]>=0.29    # its web server (+ WebSocket support)
+websockets>=12             # isaac/run_policy.py, tests, scripts talking to server.py
+dynamixel-sdk>=3.7         # servo bus over USB (dxl_bus.py, dxl_setup.py, tools/calibrate.py)
+pyserial>=3.5              # used by dynamixel-sdk
+bleak>=0.22                # Bluetooth link to the XIAO bridge (server.py --ble)
