@@ -118,7 +118,8 @@ Ctrl+C ends the demo and turns torque off, so rest the arm first.
 in the air, a forearm twirl and a bow, ending at HOME. It runs through the normal controller
 (limits, speed ramps, joint sync), so the phone's 3D view and the Isaac window follow it live.
 Any other command (a slider, Home, the gizmo, Stop, E-STOP) takes over immediately, and when
-the show ends the arm is yours. Every waypoint and the path into it is checked against the
+the show ends the arm is yours. The gripper's stall guard (hold on contact instead of tripping the XL-320's overload
+shutdown) runs in `server.py` over USB and in the OpenRB firmware over Bluetooth. Every waypoint and the path into it is checked against the
 joint limits and the table height when the server starts (`tests/test_show.py`).
 
 ## Code layout

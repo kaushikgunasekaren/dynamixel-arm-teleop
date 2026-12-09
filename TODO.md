@@ -42,7 +42,10 @@ It is shared by the project team and kept out of this public repo until the team
 - [x] Motion smoothing: acceleration-limited trajectories (`motion.py`) in the server and twin; OpenRB streams per-point servo speeds
 
 - [x] Joint synchronisation: arm joints start and finish every move together (`motion.sync_limits`, `SYNC_JOINTS`)
-- [x] Gripper stall guard (stops squeezing before the XL-320 trips overload) + `reboot` command / GUI button for latched servo errors
+- [x] Gripper stall guard (stops squeezing before the XL-320 trips overload) + `reboot` command / GUI button for latched servo errors.
+      Over USB it runs in `server.py`; over Bluetooth in the OpenRB firmware (it reads the gripper's load itself every 40 ms),
+      flashed and tested 2026-12-09: held a block at -7° with no error (squeeze cut from 3° to 1° after 3° tripped overload
+      after ~10-20 s; re-test a 30 s hold). Over Bluetooth the GUI's Reboot button doesn't work: reboot ID 6 over USB.
 - [x] Bus reads/writes retry (with a port flush) on a dropped XL-320 reply
 
 - [x] Rebuild recalibrated (2026-12-09): J2 horn re-seated at the servo centre (+ Homing Offset −69), J3 Homing Offset +8 and
@@ -51,7 +54,10 @@ It is shared by the project team and kept out of this public repo until the team
 - [x] Demo: `tools/demo.sh` (phone GUI over Wi-Fi + Bluetooth link + Isaac Sim mirror `isaac/mirror.py` in a
       studio scene with a tool-tip trail; the demo survives the Isaac window closing and reopens it)
 - [x] J1 servo housing moved into the base in the model (rebuild); new J4 / J5 / gripper zeros (511 / 429 / 213)
-- [x] Show routine (`show.py`, GUI "Play show"): run on the real arm 2026-12-09; low pose fixed to 45 mm above the table
+- [x] Show routine (`show.py`, GUI "Play show", ~107 s): look around, wave, pick and place a 25 mm block (fingertips 15 mm
+      above the table), circle, figure eight, rising spiral, five-joint sine dance, twirl and bow. The first version ran on
+      the real arm 2026-12-09; the block grasp height and the multi-axis moves are sim-tested only. The Isaac scene has the
+      block, which the show picks and places
 - [x] XL-320 jitter on multi-joint moves fixed: joint sync no longer slows the XL-320s, 30 deg/s floor
 - [x] Reach policy retrained for the rebuilt arm (2026-12-09, Isaac 4.6 mm / 100%; sim-tested, see isaac/README.md)
 - [x] `tools/setup.sh` + `requirements*.txt`: a fresh clone installs everything it needs
