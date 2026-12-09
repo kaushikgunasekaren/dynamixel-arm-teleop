@@ -235,7 +235,13 @@ class BleBus:
             self._goal = None
             with self._goal_lock:
                 self._goal_prev = self._goal_now = None
-        r = self._run(self._ask("T 1" if on else "T 0"))
+        # the XL-320s drop the odd reply (often right after the OpenRB resets), and T goes to
+        # every servo: retry a few times before giving up (a failed T 0 at startup killed the server)
+        for _ in range(3):
+            r = self._run(self._ask("T 1" if on else "T 0"))
+            if r == "OK":
+                break
+            time.sleep(0.2)
         if r != "OK":
             raise BusError(f"torque {'on' if on else 'off'}: {r}")
         if on:

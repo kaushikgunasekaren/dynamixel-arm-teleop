@@ -1,4 +1,4 @@
-"""The demo "show": a ~70 s choreographed routine the server plays on the arm.
+"""The demo "show": a ~2 min choreographed routine the server plays on the arm.
 
 Started from the GUI's "Play show" button (cmd "show"). It runs on whatever the server
 drives - the real arm or the simulator - so the phone GUI and the Isaac Sim mirror
@@ -107,6 +107,40 @@ def build(arm):
         path.append(seed)
     acts.append(("Drawing a circle", [dict(q=path[0], grip=GRIP_CLOSED, dwell=0.2),
                                       dict(path=path, rate=12)]))
+
+    # 5. multi-axis flourishes
+    # a) figure eight in the air, facing the audience (IK along the curve)
+    c8, w8, h8 = np.array([0.0, -0.30, 0.25]), 0.05, 0.03
+    p8 = lambda t: c8 + np.array([w8 * np.sin(t), 0.0, h8 * np.sin(2 * t)])
+    eight, seed = [], aim(arm, p8(0.0), POSE_FORWARD, POSE_FORWARD)
+    for t in np.linspace(0, 2 * np.pi, 97):
+        seed = aim(arm, p8(t), seed, POSE_FORWARD)
+        eight.append(seed)
+    acts.append(("Figure eight", [dict(q=eight[0], dwell=0.2), dict(path=eight, rate=12)]))
+
+    # b) rising spiral: tool pointing down, two turns climbing 10 cm over the mat
+    cs, rs = np.array([0.0, -0.27]), 0.045
+    ps = lambda t: np.array([cs[0] + rs * np.cos(t), cs[1] + rs * np.sin(t), 0.08 + 0.10 * t / (4 * np.pi)])
+    spiral, seed = [], aim(arm, ps(0.0), POSE_DOWN, POSE_DOWN)
+    for t in np.linspace(0, 4 * np.pi, 121):
+        seed = aim(arm, ps(t), seed, POSE_DOWN)
+        spiral.append(seed)
+    acts.append(("Rising spiral", [dict(q=spiral[0], dwell=0.2), dict(path=spiral, rate=12)]))
+
+    # c) dance: every joint on its own sine wave (different amplitudes, frequencies and
+    # phases), faded in and out so it starts and ends at rest at the base pose
+    base, rate, dur = np.array([0, 20, 40, 0, 10]) * DEG, 20, 13.0
+    amp = np.array([35, 12, 15, 34, 20]) * DEG
+    mult = np.array([1, 2, 2, 1, 2])                          # frequency multiples
+    phase = np.array([0, 0, np.pi / 2, np.pi / 2, np.pi])
+    w = 0.7                                                   # rad/s: peak joint speed <= ~28 deg/s
+    dance = []
+    for t in np.arange(0, dur, 1.0 / rate):
+        env = min(1.0, t / 2.0, (dur - t) / 2.0)              # 2 s fade in / out
+        env = env * env * (3 - 2 * env)                       # smoothstep
+        dance.append(base + env * amp * np.sin(mult * w * t + phase) - env * amp * np.sin(phase))
+    acts.append(("Dancing", [dict(q=base, grip=GRIP_OPEN, dwell=0.2), dict(path=dance, rate=rate),
+                             dict(q=base, dwell=0.2)]))
 
     # 5. forearm twirl and a bow, then home
     acts.append(("Twirl and bow", [
