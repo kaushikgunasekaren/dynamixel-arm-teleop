@@ -103,6 +103,7 @@ class StateFeed:
 
 BLOCK = 0.025                                # the 25 mm block (show.BLOCK)
 BLOCK_HOME = np.array([0.15, -0.22, BLOCK / 2])   # centred on the green pick pad
+BLOCK_YAW = math.radians(45)                 # turned 45 deg on the pad, like the real block
 GRIP_CLOSING, GRIP_OPENING = -20 * math.pi / 180, -5 * math.pi / 180   # gripper target thresholds
 
 
@@ -130,6 +131,8 @@ class Block:
 
     def reset(self):
         self.T = np.eye(4)
+        c, s_ = math.cos(BLOCK_YAW), math.sin(BLOCK_YAW)
+        self.T[:3, :3] = np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1]])
         self.T[:3, 3] = BLOCK_HOME
         self.held, self.rel = False, None
 

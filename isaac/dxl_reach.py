@@ -27,6 +27,7 @@ import gymnasium as gym
 import isaaclab.envs.mdp as mdp
 import isaaclab.sim as sim_utils
 from isaaclab.assets import AssetBaseCfg
+from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
@@ -88,6 +89,24 @@ class DxlReachEnvCfg(ReachEnvCfg):
         # (+-0.4 rad, clamped to the joint limits). Offsets rather than the base env's scaling.
         self.events.reset_robot_joints.func = mdp.reset_joints_by_offset
         self.events.reset_robot_joints.params = {"position_range": (-0.4, 0.4), "velocity_range": (0.0, 0.0)}
+
+        # --- domain randomisation (2026-12-09). On the real arm the policy reached 2-4 mm and then
+        # bobbed up and down by +-1 cm: the real shoulder/elbow respond more slowly and sag more
+        # than the simulated drives. Each episode now gets different joint gains (softer and
+        # stiffer than nominal) and link masses, so the policy must hold steady on all of them
+        # rather than rely on one exact (too crisp) response.
+        arm = SceneEntityCfg("robot", joint_names=ARM_JOINTS)
+        self.events.randomize_gains = EventTerm(
+            func=mdp.randomize_actuator_gains, mode="reset",
+            params={"asset_cfg": arm, "stiffness_distribution_params": (0.3, 1.2),
+                    "damping_distribution_params": (0.6, 1.5), "operation": "scale",
+                    "distribution": "uniform"},
+        )
+        self.events.randomize_mass = EventTerm(
+            func=mdp.randomize_rigid_body_mass, mode="startup",
+            params={"asset_cfg": SceneEntityCfg("robot", body_names=".*"),
+                    "mass_distribution_params": (0.8, 1.2), "operation": "scale"},
+        )
 
         # --- rewards
         ee = SceneEntityCfg("robot", body_names=[TCP_BODY])
