@@ -107,13 +107,13 @@ BLOCK_YAW = math.radians(45)                 # turned 45 deg on the pad, like th
 GRIP_CLOSING, GRIP_OPENING = -20 * math.pi / 180, -5 * math.pi / 180   # gripper target thresholds
 
 
-def quat_wxyz(R):
-    """Rotation matrix -> quaternion (w, x, y, z), as the markers want it."""
+def quat_xyzw(R):
+    """Rotation matrix -> quaternion (x, y, z, w): Isaac Lab 3's order (markers included)."""
     w = math.sqrt(max(0.0, 1.0 + R[0, 0] + R[1, 1] + R[2, 2])) / 2
     x = math.copysign(math.sqrt(max(0.0, 1.0 + R[0, 0] - R[1, 1] - R[2, 2])) / 2, R[2, 1] - R[1, 2])
     y = math.copysign(math.sqrt(max(0.0, 1.0 - R[0, 0] + R[1, 1] - R[2, 2])) / 2, R[0, 2] - R[2, 0])
     z = math.copysign(math.sqrt(max(0.0, 1.0 - R[0, 0] - R[1, 1] + R[2, 2])) / 2, R[1, 0] - R[0, 1])
-    return np.array([w, x, y, z])
+    return np.array([x, y, z, w])
 
 
 class Block:
@@ -154,7 +154,7 @@ class Block:
                 self.T[:3, :3] = np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1]])
                 self.T[2, 3] = BLOCK / 2
                 self.held = False
-        self.marker.visualize(translations=self.T[:3, 3][None], orientations=quat_wxyz(self.T[:3, :3])[None])
+        self.marker.visualize(translations=self.T[:3, 3][None], orientations=quat_xyzw(self.T[:3, :3])[None])
 
 
 def build_stage():
