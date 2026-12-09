@@ -104,3 +104,15 @@ def test_sync_does_not_overshoot_a_joint_that_is_already_moving():
     qs, vs = run_sync(q0, target, n_sync=2, v0=v0)
     assert qs[:, 1].max() <= 0.12 + OVERSHOOT
     assert np.allclose(qs[-1], target)
+
+
+def test_sync_min_share_keeps_slow_joint_brisk():
+    # J1 moves 60 deg, the wrist (index 4) only 6 deg: plain sync would crawl it at 10 %
+    from motion import sync_limits
+    q, v = np.zeros(6), np.zeros(6)
+    target = np.radians([60, 0, 0, 0, 6, 0])
+    vm, am = sync_limits(q, v, target, 1.0, 3.0, n=5)
+    assert np.isclose(vm[4], 0.1)
+    vm, am = sync_limits(q, v, target, 1.0, 3.0, n=5, min_share=[0, 0, 0, 0.5, 0.5, 0.5])
+    assert np.isclose(vm[4], 0.5) and np.isclose(am[4], 1.5)
+    assert np.isclose(vm[0], 1.0) and vm[1] == 0     # XM joints unchanged

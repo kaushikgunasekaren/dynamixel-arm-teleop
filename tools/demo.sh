@@ -46,15 +46,17 @@ cleanup() {
     trap - EXIT INT TERM
     echo; echo "Stopping the mirror and the server (torque goes off)..."
     [ -n "${TAIL_PID:-}" ] && kill "$TAIL_PID" 2>/dev/null || true
-    [ -n "${MIRROR_PID:-}" ] && kill "$MIRROR_PID" 2>/dev/null || true
+    # the mirror runs in its own process group (setsid): stop all of Isaac Sim, not just
+    # its launcher script, which can exit and leave the Kit process orphaned
+    [ -n "${MIRROR_PID:-}" ] && kill -- -"$MIRROR_PID" 2>/dev/null || true
     [ -n "${SERVER_PID:-}" ] && kill "$SERVER_PID" 2>/dev/null || true
     # Isaac Sim (Kit) can ignore a polite stop: give everything 10 s, then force it
     for _ in $(seq 1 10); do
-        kill -0 "${MIRROR_PID:-0}" 2>/dev/null || kill -0 "${SERVER_PID:-0}" 2>/dev/null || break
+        kill -0 -- -"${MIRROR_PID:-0}" 2>/dev/null || kill -0 "${SERVER_PID:-0}" 2>/dev/null || break
         sleep 1
     done
-    pkill -9 -P "${MIRROR_PID:-0}" 2>/dev/null || true
-    kill -9 "${MIRROR_PID:-0}" "${SERVER_PID:-0}" 2>/dev/null || true
+    kill -9 -- -"${MIRROR_PID:-0}" 2>/dev/null || true
+    kill -9 "${SERVER_PID:-0}" 2>/dev/null || true
     # a killed Bluetooth session can leave BlueZ connected to the bridge, which then stops
     # advertising ("DXL-Arm not found" next time): drop that connection
     busctl call org.bluez /org/bluez/hci0/dev_28_84_85_B3_92_79 org.bluez.Device1 Disconnect \
@@ -87,7 +89,7 @@ echo
 
 # 2. the Isaac Sim mirror (takes a minute or two to open the window)
 cd "$ISAACLAB"
-./_isaac_sim/python.sh "$PROJECT/isaac/mirror.py" --viz kit --source "$SOURCE" > "$LOG/mirror.log" 2>&1 &
+setsid ./_isaac_sim/python.sh "$PROJECT/isaac/mirror.py" --viz kit --source "$SOURCE" > "$LOG/mirror.log" 2>&1 &
 MIRROR_PID=$!
 echo "Opening Isaac Sim (mirror log: $LOG/mirror.log). Ctrl+C here ends the demo."
 echo "Server log: $LOG/server.log"

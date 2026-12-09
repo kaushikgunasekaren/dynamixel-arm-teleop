@@ -117,7 +117,8 @@ class Controller:
                         if cfg.SYNC_JOINTS:
                             # arm joints start and finish together (the gripper moves on its own)
                             vmax, amax = sync_limits(self.q_cmd, self.v_cmd, self.q_target,
-                                                     vmax, amax, n=arm.n)
+                                                     vmax, amax, n=arm.n,
+                                                     min_share=cfg.SYNC_MIN_SHARE)
                         self.q_cmd, self.v_cmd = smooth_step(self.q_cmd, self.v_cmd, self.q_target,
                                                              vmax, amax, dt)
                         self.q_cmd = np.clip(self.q_cmd, LO, HI)

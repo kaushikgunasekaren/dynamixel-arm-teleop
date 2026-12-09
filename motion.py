@@ -55,7 +55,7 @@ def stopping_point(q, v, amax, dt):
     return q + np.sign(v) * (v * v / (2.0 * amax) + np.abs(v) * dt / 2.0)
 
 
-def sync_limits(q, v, target, vmax, amax, n=None):
+def sync_limits(q, v, target, vmax, amax, n=None, min_share=None):
     """
     Per-joint (vmax, amax) arrays that make joints [0, n) start and finish a move together
     (joints from n on, e.g. the gripper, keep the plain limits and move on their own).
@@ -66,6 +66,10 @@ def sync_limits(q, v, target, vmax, amax, n=None):
     every tick, so a target that keeps moving (teleop, the policy) stays smooth: the limits
     only ever go down from the global ones. A joint still moving from an earlier target keeps
     at least the deceleration it needs to stop within its remaining distance (no overshoot).
+
+    min_share (per joint, 0..1, optional): never scale a joint's limits below this fraction.
+    Used for the XL-320s: stretched into a crawl of a few deg/s they step tick by tick
+    (0.29 deg) and jitter; with a floor they move briskly and simply arrive a little early.
     """
     q = np.asarray(q, float)
     v = np.asarray(v, float)
@@ -77,6 +81,8 @@ def sync_limits(q, v, target, vmax, amax, n=None):
     if emax < 1e-6:                      # nothing (left) to synchronise
         return vm, am
     s = e / emax
+    if min_share is not None:
+        s = np.minimum(np.maximum(s, np.asarray(min_share, float)[:n]), 1.0)
     vm[:n] *= s
     am[:n] *= s
     # A joint moving faster than its share of the leading joint's speed (the target jumped

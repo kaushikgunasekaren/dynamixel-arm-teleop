@@ -109,6 +109,11 @@ MAX_JOINT_ACCEL = 180 * DEG  # rad/s^2 at 100% speed: every move ramps up and do
                              # (scaled with the speed slider, so the ramp time stays the same)
 CONTROL_HZ = 50              # rate the server streams goal positions
 SYNC_JOINTS = True           # arm joints start and finish each move together (motion.sync_limits)
+# ...but the XL-320s (J4, J5) are never slowed below this share of the normal profile: on a
+# multi-joint move the wrist often has the shortest distance, and stretched to a few deg/s it
+# steps tick by tick (0.29 deg) and jitters. With the floor it arrives a little early, smoothly.
+SYNC_MIN_SHARE_XL320 = 0.5
+SYNC_MIN_SHARE = [SYNC_MIN_SHARE_XL320 if s["model"] == "XL320" else 0.0 for s in JOINTS + [GRIPPER]]
 
 # Gripper stall guard (server.py). Squeezing an object makes the gripper's XL-320 stall at
 # full load, and after a few seconds it trips its overload protection: torque off, LED
