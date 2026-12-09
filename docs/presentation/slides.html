@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Teleoperated Dynamixel Arm: how it works</title>
+<style>
+  @page { size: 13.333in 7.5in; margin: 0; }
+  :root {
+    --ink: #1b2330; --muted: #5b6676; --line: #d8dee8; --bg: #ffffff; --panel: #f4f6fa;
+    --accent: #2f6fe4; --accent2: #12a37a; --warn: #d9532c; --orange: #ef7d1a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; font-family: "Inter", "Noto Sans", "DejaVu Sans", sans-serif; color: var(--ink); }
+  .slide { width: 13.333in; height: 7.5in; padding: 0.55in 0.7in 0.5in; position: relative; overflow: hidden;
+           page-break-after: always; break-after: page; background: var(--bg); }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  h1 { font-size: 34pt; margin: 0 0 0.12in; letter-spacing: -0.5px; }
+  h2 { font-size: 25pt; margin: 0 0 0.28in; letter-spacing: -0.3px; }
+  h2 .kicker { display: block; font-size: 11pt; font-weight: 600; color: var(--accent); letter-spacing: 1.5px;
+               text-transform: uppercase; margin-bottom: 4pt; }
+  p, li { font-size: 14.5pt; line-height: 1.42; }
+  ul { margin: 0; padding-left: 1.1em; }
+  li { margin-bottom: 7pt; }
+  li b, p b { color: var(--ink); }
+  .muted { color: var(--muted); }
+  .small { font-size: 11.5pt; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0.45in; }
+  .cols-60 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0.45in; align-items: start; }
+  .cols-40 { display: grid; grid-template-columns: 1fr 1.35fr; gap: 0.4in; align-items: start; }
+  img.shot { width: 100%; border-radius: 8px; border: 1px solid var(--line); display: block; }
+  .cap { font-size: 10.5pt; color: var(--muted); margin-top: 5pt; }
+  .footer { position: absolute; left: 0.7in; right: 0.7in; bottom: 0.25in; font-size: 9.5pt; color: var(--muted);
+            display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 6pt; }
+  /* flow diagrams */
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 0.1in 0 0.25in; }
+  .node { flex: 1; background: var(--panel); border: 1.5px solid var(--line); border-radius: 10px; padding: 10pt 11pt; }
+  .node h4 { margin: 0 0 4pt; font-size: 13pt; }
+  .node p { margin: 0; font-size: 10.5pt; line-height: 1.35; color: var(--muted); }
+  .node.blue { border-color: #9cbcf5; background: #eef4ff; }
+  .node.green { border-color: #9edcc6; background: #ecf9f4; }
+  .node.orange { border-color: #f4c08e; background: #fff4ea; }
+  .arrow { width: 0.42in; display: flex; flex-direction: column; align-items: center; justify-content: center;
+           font-size: 9pt; color: var(--muted); text-align: center; }
+  .arrow::before { content: "→"; font-size: 22pt; color: var(--accent); line-height: 1; }
+  .tag { display: inline-block; font-size: 10pt; font-weight: 600; padding: 2pt 7pt; border-radius: 20px;
+         background: #eef4ff; color: var(--accent); margin-right: 4pt; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5pt; }
+  th, td { text-align: left; padding: 6pt 9pt; border-bottom: 1px solid var(--line); }
+  th { font-size: 10.5pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; }
+  .stats.tight .big { font-size: 27pt; }
+  .big { font-size: 40pt; font-weight: 700; color: var(--accent); line-height: 1; }
+  .stat { background: var(--panel); border-radius: 10px; padding: 12pt 14pt; }
+  .stat .lbl { font-size: 11pt; color: var(--muted); margin-top: 4pt; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12pt; margin-bottom: 14pt; }
+  .card { background: var(--panel); border-radius: 10px; padding: 11pt 14pt; margin-bottom: 10pt; }
+  .card h4 { margin: 0 0 3pt; font-size: 13.5pt; }
+  .card p { margin: 0; font-size: 12pt; line-height: 1.38; color: #39424f; }
+  .title-slide { background: linear-gradient(135deg, #0f1724 0%, #1b2a44 60%, #23385c 100%); color: #fff; }
+  .title-slide h1 { color: #fff; font-size: 42pt; margin-top: 1.25in; }
+  .title-slide .sub { font-size: 18pt; color: #c9d6ee; max-width: 7.2in; line-height: 1.4; }
+  .title-slide .meta { position: absolute; bottom: 0.6in; left: 0.7in; font-size: 12pt; color: #9fb0cf; }
+  .title-slide img { position: absolute; right: 0.45in; top: 0.9in; width: 5.6in; border-radius: 10px;
+                     box-shadow: 0 10px 40px rgba(0,0,0,0.45); }
+  .pill { display: inline-block; padding: 3pt 10pt; border-radius: 20px; border: 1px solid #4d6a9c; color: #c9d6ee;
+          font-size: 11pt; margin: 0 6pt 6pt 0; }
+  .steps { counter-reset: s; list-style: none; padding: 0; }
+  .steps li { counter-increment: s; position: relative; padding-left: 30pt; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 1pt; width: 20pt; height: 20pt; border-radius: 50%;
+                      background: var(--accent); color: #fff; font-size: 11pt; font-weight: 700; text-align: center; line-height: 20pt; }
+</style>
+</head>
+<body>
+
+<!-- 1. Title -->
+<section class="slide title-slide">
+  <h1>Teleoperated<br>Dynamixel Robot Arm</h1>
+  <p class="sub">Drive a 5-joint arm and gripper from a phone, over Bluetooth, with a live Isaac Sim digital twin and a policy trained by reinforcement learning.</p>
+  <div style="margin-top:0.25in">
+    <span class="pill">Inverse kinematics</span><span class="pill">Bluetooth teleop</span><span class="pill">Isaac Sim twin</span><br>
+    <span class="pill">PPO in Isaac Lab</span><span class="pill">Python · three.js · Arduino</span>
+  </div>
+  <img src="isaac_twin.png" alt="Isaac Sim twin">
+  <div class="meta">RAS 455 final project · Arizona State University · December 2026</div>
+</section>
+
+<!-- 2. Hardware -->
+<section class="slide">
+  <h2><span class="kicker">Hardware</span>Six servos on one daisy chain</h2>
+  <div class="flow">
+    <div class="node blue"><h4>Laptop</h4><p>Runs the control server, Isaac Sim, and the Bluetooth link</p></div>
+    <div class="arrow">BLE</div>
+    <div class="node"><h4>XIAO ESP32-S3</h4><p>Bluetooth LE ↔ UART bridge, PIN-locked</p></div>
+    <div class="arrow">UART</div>
+    <div class="node"><h4>OpenRB-150</h4><p>Servo controller; streams goals, guards the gripper</p></div>
+    <div class="arrow">12 V</div>
+    <div class="node green"><h4>XM430 × 3</h4><p>J1 base yaw · J2 shoulder · J3 elbow</p></div>
+    <div class="arrow">buck<br>7.4 V</div>
+    <div class="node orange"><h4>XL-320 × 3</h4><p>J4 forearm roll · J5 wrist · gripper</p></div>
+  </div>
+  <div class="cols">
+    <ul>
+      <li><b>Mixed servos:</b> strong XM430s carry the arm; small XL-320s run the wrist and gripper. One protocol (Dynamixel 2.0, 1 Mbps).</li>
+      <li><b>Power:</b> the XL-320s are rated for 7.4 V, so a buck converter sits inline after the XM430s. Measured: 11.6 V and 7.2 V.</li>
+      <li><b>Two links to the laptop:</b> a USB cable (laptop has priority) or Bluetooth through the ESP32 bridge.</li>
+    </ul>
+    <ul>
+      <li><b>Calibration:</b> joint zero = arm pointing straight up, easy to set by eye. Limits were measured on the built arm.</li>
+      <li><b>One gotcha:</b> the shoulder horn put the encoder's wrap-around inside the joint's range, so after a power cycle it read a full turn off. Fix: re-seat the horn with the servo centred.</li>
+    </ul>
+  </div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>2</span></div>
+</section>
+
+<!-- 3. Software architecture -->
+<section class="slide">
+  <h2><span class="kicker">Architecture</span>One server owns the robot; everything else is a view</h2>
+  <div class="flow">
+    <div class="node blue"><h4>Phone browser</h4><p>3D GUI (three.js): sliders, drag-the-tool gizmo, Play show, E-STOP</p></div>
+    <div class="arrow">Wi-Fi<br>WebSocket</div>
+    <div class="node"><h4>server.py</h4><p>FastAPI · kinematics · 50 Hz control loop · safety · show</p></div>
+    <div class="arrow">BLE / USB</div>
+    <div class="node green"><h4>Real arm</h4><p>OpenRB-150 + 6 servos</p></div>
+  </div>
+  <div class="flow" style="margin-top:-0.08in">
+    <div class="node" style="flex:0.95; visibility:hidden"></div>
+    <div class="arrow" style="visibility:hidden"></div>
+    <div class="node orange"><h4>Isaac Sim mirror</h4><p>Subscribes to the same state at 20 Hz and poses the simulated arm: a live digital twin</p></div>
+    <div class="arrow" style="visibility:hidden"></div>
+    <div class="node green"><h4>Policy bridge</h4><p>Runs the trained network at 30 Hz and sends targets through the server</p></div>
+  </div>
+  <div class="cols">
+    <ul>
+      <li><b>The browser never talks to servos.</b> It sends targets; the server decides how to move, so limits, speed and E-STOP always apply.</li>
+      <li><b>Access code</b> for devices on the network; local clients (the twin, the policy) connect directly.</li>
+    </ul>
+    <ul>
+      <li><b>Same code, three backends:</b> real arm over USB, real arm over Bluetooth, or a built-in simulator.</li>
+      <li><b>Website twin:</b> the GUI and a JavaScript copy of the controller run entirely in the browser on my site.</li>
+    </ul>
+  </div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>3</span></div>
+</section>
+
+<!-- 4. CAD to model -->
+<section class="slide">
+  <h2><span class="kicker">One model everywhere</span>From the team's CAD to every simulator</h2>
+  <div class="flow">
+    <div class="node"><h4>STEP file</h4><p>Fusion 360 export of the assembly</p></div>
+    <div class="arrow"></div>
+    <div class="node"><h4>OpenCascade script</h4><p>Joint axes from each servo's horn; links split by contact</p></div>
+    <div class="arrow"></div>
+    <div class="node blue"><h4>robot_config.py</h4><p>Joint frames, zeros, limits, tool point</p></div>
+    <div class="arrow"></div>
+    <div class="node"><h4>URDF</h4><p>+ meshes, masses, torque & speed limits</p></div>
+    <div class="arrow"></div>
+    <div class="node orange"><h4>Isaac USD</h4><p>Converted by Isaac Lab, then checked</p></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="big">0.000 mm</div><div class="lbl">Isaac tool point vs. my forward kinematics</div></div>
+    <div class="stat"><div class="big">0.5°</div><div class="lbl">worst joint tracking error in the simulated arm</div></div>
+    <div class="stat"><div class="big">4</div><div class="lbl">places one model is used: GUI, website twin, Isaac Sim, real arm</div></div>
+  </div>
+  <ul>
+    <li><b>Kinematics:</b> forward kinematics from the measured joint frames; inverse kinematics by damped least squares, seeded from the current target so the arm stays on the same solution branch.</li>
+    <li><b>5 joints can't reach every pose:</b> a soft-orientation solver always puts the tool tip where it was dragged and keeps the orientation as close as it can. The gizmo turns blue when it's approximate, red when unreachable.</li>
+  </ul>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>4</span></div>
+</section>
+
+<!-- 5. GUI -->
+<section class="slide">
+  <h2><span class="kicker">Teleoperation</span>Drag the tool, the arm follows</h2>
+  <div class="cols-60">
+    <div><img class="shot" src="gui.png" alt="GUI"><div class="cap">The live GUI: solid arm = measured servo positions, transparent arm = where it's heading.</div></div>
+    <div>
+      <ul>
+        <li><b>Gizmo on the tool tip:</b> each drag runs IK on the server, which streams the result.</li>
+        <li><b>Smooth motion:</b> every move is acceleration-limited (ramps up, cruises, brakes), so a fast drag never jolts the arm.</li>
+        <li><b>Joint synchronisation:</b> the big joints start and finish together. The XL-320s are exempt: slowed down they step tick by tick and jitter, so they always move briskly.</li>
+        <li><b>Safety:</b> joint limits, a speed cap, an E-STOP, and torque refused if any joint is outside its limits.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>5</span></div>
+</section>
+
+<!-- 6. Bluetooth -->
+<section class="slide">
+  <h2><span class="kicker">Going wireless</span>Making Bluetooth motion smooth</h2>
+  <div class="cols">
+    <div>
+      <div class="card"><h4>Problem: stutter at 20 Hz</h4><p>Bluetooth delivers points ~20 times a second, bunched and late. Sent as plain goals, each XM430 accelerates, reaches the point early, stops, and waits.</p></div>
+      <div class="card"><h4>Fix: lead goals at the trajectory's speed</h4><p>The OpenRB sets each servo's speed to the trajectory's own (averaged) speed and aims a little ahead along the motion, so the servo glides and never brakes mid-move. When points stop coming, it settles exactly on the last one.</p></div>
+      <div class="card"><h4>Interpolated sampling</h4><p>The server samples the trajectory between control ticks instead of taking the latest, which removed a ±20 % speed wobble.</p></div>
+    </div>
+    <div>
+      <div class="card"><h4>Problem: gripper overload</h4><p>Closing on a block, the XL-320 strains, trips its overload shutdown and goes limp. Over Bluetooth the server can't see the servo's load.</p></div>
+      <div class="card"><h4>Fix: stall guard in the firmware</h4><p>The OpenRB reads the gripper's load every 40 ms. Above 55 % for 250 ms while short of its goal, it holds just past the contact point; any open command releases it. On the real arm it held a block for 10 s with no error (the squeeze was then eased from 3° to 1° for longer holds).</p></div>
+      <div class="card"><h4>Security</h4><p>Every Bluetooth connection starts locked until the client sends a PIN; three wrong tries drop it for 30 s.</p></div>
+    </div>
+  </div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>6</span></div>
+</section>
+
+<!-- 7. Demo / twin -->
+<section class="slide">
+  <h2><span class="kicker">The demo</span>Phone GUI, real arm, live Isaac Sim twin</h2>
+  <div class="cols-40">
+    <div>
+      <p style="margin-top:0">One command starts it: <code>tools/demo.sh</code>. It shows a QR code and access code for the phone, connects to the arm over Bluetooth and opens the Isaac Sim mirror.</p>
+      <p><b>▶ Play show</b> runs a ~2 minute routine through the normal controller:</p>
+      <ol class="steps small">
+        <li>Wake up, look around, wave</li>
+        <li>Pick and place a 25 mm block</li>
+        <li>Draw a circle and a figure eight in the air</li>
+        <li>A rising spiral, tool pointing down</li>
+        <li>A five-joint sine-wave dance, twirl and bow</li>
+      </ol>
+      <p class="small muted">Any command (a slider, Home, the gizmo, Stop, E-STOP) takes over instantly. Every waypoint is checked against the joint limits and the table height before the server starts.</p>
+    </div>
+    <div><img class="shot" src="isaac_twin.png" alt="Isaac twin"><div class="cap">The Isaac Sim twin mid-show, over the blue place pad (screenshot from before the 25 mm block was added).</div></div>
+  </div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>7</span></div>
+</section>
+
+<!-- 8. RL -->
+<section class="slide">
+  <h2><span class="kicker">Learning</span>A reach-and-hold policy trained in Isaac Lab</h2>
+  <div class="cols-60">
+    <div>
+      <div class="stats tight">
+        <div class="stat"><div class="big">100%</div><div class="lbl">success in Isaac Lab</div></div>
+        <div class="stat"><div class="big">4.6 mm</div><div class="lbl">mean position error</div></div>
+        <div class="stat"><div class="big">~10 min</div><div class="lbl">training on a laptop GPU</div></div>
+      </div>
+      <ul>
+        <li><b>Task:</b> reach a random target in front of the arm and <i>hold</i> it. Episodes don't end on success: the first policy learned to touch the target and drift away.</li>
+        <li><b>Training:</b> PPO, 1,024 parallel arms, 800 iterations, the measured joint limits.</li>
+        <li><b>Deployment:</b> exported to plain NumPy; a bridge rebuilds the exact observation from the server's state and sends targets at 30 Hz, so the GUI's limits and E-STOP still apply.</li>
+      </ul>
+    </div>
+    <div>
+      <table>
+        <tr><th>Target (m)</th><th>Hold error, median</th></tr>
+        <tr><td>(0.05, −0.34, 0.15)</td><td>2.8 mm</td></tr>
+        <tr><td>(0.08, −0.31, 0.12)</td><td>2.6 mm</td></tr>
+        <tr><td>(0, −0.30, 0.08)</td><td>6.0 mm</td></tr>
+        <tr><td>(−0.08, −0.36, 0.20)</td><td>5.2 mm</td></tr>
+        <tr><td>(0, −0.38, 0.24)</td><td>10.6 mm</td></tr>
+        <tr><td>(0.10, −0.40, 0.10)</td><td>6.5 mm</td></tr>
+        <tr><td>(−0.10, −0.32, 0.16)</td><td>6.6 mm</td></tr>
+      </table>
+      <div class="cap">Run through the bridge against the server's own simulator (dynamics differ from Isaac's). An earlier policy held 9–17 mm on the real arm.</div>
+    </div>
+  </div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>8</span></div>
+</section>
+
+<!-- 9. Next -->
+<section class="slide">
+  <h2><span class="kicker">What's next</span>Closing the sim-to-real gap</h2>
+  <div class="cols">
+    <div>
+      <h3 style="margin:0 0 8pt; font-size:16pt">Real → sim</h3>
+      <div class="card"><h4>Done</h4><p>Geometry from the CAD, measured zeros and limits, and a live twin of the real arm.</p></div>
+      <div class="card"><h4>Next</h4><p>Model the Bluetooth link's ~0.3 s delay; log step responses over USB and fit each simulated joint's gains, armature and friction; weigh the printed links.</p></div>
+    </div>
+    <div>
+      <h3 style="margin:0 0 8pt; font-size:16pt">Sim → real</h3>
+      <div class="card"><h4>Done</h4><p>A policy trained in Isaac runs on the real arm through the server (9–17 mm on an earlier version).</p></div>
+      <div class="card"><h4>Next</h4><p>Run the new policy on the real arm over USB, then retrain with randomised delay (0–300 ms), gains (±30 %) and masses (±20 %) so it tolerates what's left.</p></div>
+    </div>
+  </div>
+  <p class="muted small" style="margin-top:0.2in">Code: github.com/kaushikgunasekaren/dynamixel-arm-teleop · Live twin: kaushikgunasekaren.github.io/projects/dynamixel-arm/twin</p>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>9</span></div>
+</section>
+
+</body>
+</html>
