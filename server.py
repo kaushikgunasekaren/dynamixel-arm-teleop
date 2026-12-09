@@ -48,6 +48,7 @@ from motion import smooth_step, stopping_point, sync_limits
 from dxl_bus import DxlBus, SimBus, BusError
 from kinematics import Arm, pose_to_T, T_to_pose
 from show import Show
+from policy_mode import PolicyMode
 
 ROOT = Path(__file__).parent
 # The arm's kinematic model (5 joints + tool point). Rebuilt in main() for --bench,
@@ -276,6 +277,7 @@ app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 XL = np.array([s["model"] == "XL320" for s in cfg.SERVOS])   # joints driven by XL-320s
 ctl: Controller | None = None     # created in main() once the bus is up
 show: Show | None = None          # the demo routine (show.py), created with ctl
+policy: PolicyMode | None = None  # the trained reach policy, run in the server (policy_mode.py)
 ACCESS_CODE: str | None = None   # set in --lan mode; required for non-local clients
 
 
@@ -321,7 +323,7 @@ async def ws(sock: WebSocket):
     async def pump():
         # push a fresh state 20 times a second, independently of incoming commands
         while True:
-            await sock.send_text(json.dumps({**ctl.snapshot(), "show": show.state()}))
+            await sock.send_text(json.dumps({**ctl.snapshot(), "show": show.state(), "policy": policy.state()}))
             await asyncio.sleep(0.05)
 
     task = asyncio.create_task(pump())
@@ -345,7 +347,27 @@ def handle(msg):
     # any command that moves the arm (or Stop / E-STOP / torque) takes over from the show
     if show.running and kind not in ("show", "speed"):
         show.stop()
+    # in policy mode the gizmo / typed target move the policy's target; anything else that
+    # moves the arm (sliders, Home, Show, Stop, E-STOP, torque) switches the policy off
+    if policy.on and kind not in ("policy", "speed", "teleop", "pose"):
+        policy.stop()
     try:
+        if kind == "policy":
+            # {"action": "on"} run the reach policy toward a target | {"action": "off"}
+            if msg.get("action") == "off":
+                policy.stop(brake=True)
+            else:
+                try:
+                    policy.start()
+                except RuntimeError as e:
+                    return dict(type="error", msg=str(e))
+            return None
+        if policy.on and kind in ("teleop", "pose"):
+            t = policy.set_target(msg["xyz"])
+            if kind == "teleop":
+                return dict(type="teleop", ok=True, exact=bool(np.allclose(t, msg["xyz"])),
+                            seq=msg.get("seq"), rot_err=None)
+            return dict(type="ik", ok=True, info=dict(attempts=1), q=ctl.q_target[:arm.n].tolist())
         if kind == "show":
             # {"action": "play"} the demo routine (show.py) | {"action": "stop"}
             if msg.get("action") == "stop":
@@ -444,7 +466,7 @@ def lan_ip():
 
 
 def main():
-    global ctl, show
+    global ctl, show, policy
     ap = argparse.ArgumentParser()
     ap.add_argument("--sim", action="store_true", help="no hardware")
     ap.add_argument("--port", default=cfg.PORT)
@@ -493,6 +515,7 @@ def main():
         bus.setup()                               # operating mode, speed limits, torque off
     ctl = Controller(bus)
     show = Show(ctl, arm)
+    policy = PolicyMode(ctl, arm)
     print(f"Open http://localhost:{a.http_port}  "
           f"({'SIM' if a.sim else 'Bluetooth ' + a.ble_name if a.ble else a.port})")
     if a.lan:

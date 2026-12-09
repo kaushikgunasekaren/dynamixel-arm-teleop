@@ -254,6 +254,9 @@ def main():
                 shown += alpha * (goal - shown)                 # first-order display filter
                 # IK target marker: tool point of the target pose, if the arm isn't there yet
                 tgt = np.array(state["target_frames"][-1])[:3, 3]
+                pol = state.get("policy") or {}
+                if pol.get("on") and pol.get("target"):
+                    tgt = np.array(pol["target"])              # policy mode: show its target point
                 tcp = np.array(state["tcp"]["xyz"])
                 target_marker.visualize(translations=(tgt[None] if np.linalg.norm(tgt - tcp) > 0.005
                                                       else hide))
