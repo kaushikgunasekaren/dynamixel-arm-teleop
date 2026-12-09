@@ -74,8 +74,9 @@ def sync_limits(q, v, target, vmax, amax, n=None, min_share=None):
     q = np.asarray(q, float)
     v = np.asarray(v, float)
     n = len(q) if n is None else n
-    vm = np.full(len(q), float(vmax))
-    am = np.full(len(q), float(amax))
+    vm = np.broadcast_to(np.asarray(vmax, float), (len(q),)).copy()   # scalar or per joint
+    am = np.broadcast_to(np.asarray(amax, float), (len(q),)).copy()
+    a0 = am.copy()                       # the unscaled acceleration limits
     e = np.abs(np.asarray(target, float)[:n] - q[:n])
     emax = e.max() if n else 0.0
     if emax < 1e-6:                      # nothing (left) to synchronise
@@ -94,6 +95,6 @@ def sync_limits(q, v, target, vmax, amax, n=None, min_share=None):
     away = vn * err < 0
     fast = np.abs(vn) > s * lead_speed + 1e-9
     need = vn ** 2 / (2.0 * np.maximum(e, 1e-9))
-    am[:n] = np.where(away, amax, np.where(fast, np.minimum(np.maximum(am[:n], need), amax), am[:n]))
+    am[:n] = np.where(away, a0[:n], np.where(fast, np.minimum(np.maximum(am[:n], need), a0[:n]), am[:n]))
     return vm, am
 

@@ -230,7 +230,12 @@ class Controller:
 
     def limits(self):
         """Speed and acceleration limits for the trajectory, scaled by the speed slider."""
-        return cfg.MAX_JOINT_SPEED * self.speed_scale, cfg.MAX_JOINT_ACCEL * self.speed_scale
+        vmax = np.full(len(cfg.SERVOS), cfg.MAX_JOINT_SPEED * self.speed_scale)
+        amax = np.full(len(cfg.SERVOS), cfg.MAX_JOINT_ACCEL * self.speed_scale)
+        # the XL-320s jitter when slow: keep them at least this quick (robot_config)
+        vmax[XL] = np.maximum(vmax[XL], cfg.XL320_MIN_SPEED)
+        amax[XL] = np.maximum(amax[XL], cfg.XL320_MIN_ACCEL)
+        return vmax, amax
 
     def stop(self):
         """Stop as soon as possible without a jolt: brake at the acceleration limit."""
@@ -268,6 +273,7 @@ class Controller:
 # ---------------------------------------------------------------------------- web app
 app = FastAPI()
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+XL = np.array([s["model"] == "XL320" for s in cfg.SERVOS])   # joints driven by XL-320s
 ctl: Controller | None = None     # created in main() once the bus is up
 show: Show | None = None          # the demo routine (show.py), created with ctl
 ACCESS_CODE: str | None = None   # set in --lan mode; required for non-local clients
