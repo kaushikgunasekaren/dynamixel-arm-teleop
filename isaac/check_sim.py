@@ -39,7 +39,7 @@ POSES = [
     [0, 50, 65, 0, -25, 0],              # HOME
     [40, -35, -40, 60, -50, -20],
     [-90, -60, 30, -45, 30, 10],
-    [80, 20, -60, 120, -100, 20],         # gripper opens only to +28 since the 2026-12-09 rebuild
+    [80, 20, -60, 120, -100, 10],         # gripper opens only to +14 (zero re-set 2026-12-09)
 ]
 SETTLE_STEPS = 400                        # 400 x 5 ms = 2 s per pose
 

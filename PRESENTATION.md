@@ -165,9 +165,9 @@ Angles are measured from the arm pointing straight up (0°). All servos run at 1
 | J1 base yaw | XM430 (1) | −90° to 90° | 0° | Base cable (no hard stop) |
 | J2 shoulder | XM430 (2) | −99° to 104° | 50° | Bracket hard stops (−104.5° / +109°) |
 | J3 elbow | XM430 (3) | −103° to 103° | 65° | Elbow bracket hard stops (±108°) |
-| J4 forearm roll | XL-320 (4) | −141° to 149° | 0° | Servo travel (300°) |
-| J5 wrist | XL-320 (5) | −125° to 108° | 25° | Wrist bracket (−130° / +113°) |
-| Gripper | XL-320 (6) | −22° to 28° | 0° | Jaws touch at −22°, fully open at +31° |
+| J4 forearm roll | XL-320 (4) | −144° to 145° | 0° | Servo travel (300°) |
+| J5 wrist | XL-320 (5) | −116° to 116° | 25° | Wrist bracket (±121.5°) |
+| Gripper | XL-320 (6) | −35° to 14° | 0° | Jaws touch at −35.8°, fully open at +17° |
 
 Power: one daisy chain. The XM430s (IDs 1–3) take 12 V from the OpenRB; a buck converter wired
 in after ID 3 passes data and ground through and feeds the XL-320s (IDs 4–6) 7.4 V. In the GUI's

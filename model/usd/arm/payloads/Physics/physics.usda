@@ -19,22 +19,22 @@ over "dxl_arm"
             prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsArticulationRootAPI", "NewtonArticulationRootAPI", "PhysicsMassAPI", "NewtonMassAPI"]
         )
         {
-            double[] newton:inertia = [0.00000414047, 0.00000414047, 0.00000414047, 0, 0, 0]
+            double[] newton:inertia = [0.0000247375, 0.0000242637, 0.0000205589, 0, 0, -0.00000140713]
             bool newton:selfCollisionEnabled = 0
-            point3f physics:centerOfMass = (0, -0.01655, 0.00978)
-            float3 physics:diagonalInertia = (0.00000414047, 0.00000414047, 0.00000414047)
-            float physics:mass = 0.0255772
-            quatf physics:principalAxes = (1, 0, 0, 0)
+            point3f physics:centerOfMass = (0, -0.012792142, 0.020939237)
+            float3 physics:diagonalInertia = (0.000020085059, 0.0000247375, 0.000024737541)
+            float physics:mass = 0.107577
+            quatf physics:principalAxes = (-0.41257277, 0.574268, 0.574268, 0.41257277)
 
             over "link1" (
                 prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
             )
             {
-                double[] newton:inertia = [0.000137983, 0.000131955, 0.0000398639, 1.95656e-7, 7.92351e-7, -0.0000239039]
-                point3f physics:centerOfMass = (-0.00020533982, -0.005287614, 0.0064070546)
-                float3 physics:diagonalInertia = (0.000034022516, 0.00013778996, 0.00013798942)
-                float physics:mass = 0.180202
-                quatf physics:principalAxes = (-0.699734, 0.08029447, 0.7043232, -0.08862298)
+                double[] newton:inertia = [0.0000213038, 0.0000213038, 0.0000178793, 0, 1.72198e-8, 0]
+                point3f physics:centerOfMass = (-0.00037680092, 0, 0.027355032)
+                float3 physics:diagonalInertia = (0.000017879214, 0.0000213038, 0.000021303887)
+                float physics:mass = 0.0982023
+                quatf physics:principalAxes = (-0.49874136, 0.49874136, 0.50125545, 0.50125545)
 
                 over "link2" (
                     prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI", "NewtonMassAPI"]
@@ -198,8 +198,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (5.6121774e-14, 0.70710677, -0.45451948, -0.5416752)
             quatf physics:localRot1 = (0.70710677, 0, 0.5416752, -0.4545195)
-            float physics:lowerLimit = -141
-            float physics:upperLimit = 149
+            float physics:lowerLimit = -144
+            float physics:upperLimit = 145
             custom float urdf:limit:effort = 0.39
         }
 
@@ -222,8 +222,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (0.9063078, 0.4226182, -1.4790427e-16, 1.6041593e-16)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -125
-            float physics:upperLimit = 108
+            float physics:lowerLimit = -116
+            float physics:upperLimit = 116
             custom float urdf:limit:effort = 0.39
         }
 
@@ -246,8 +246,8 @@ over "dxl_arm"
             point3f physics:localPos1 = (0, 0, 0)
             quatf physics:localRot0 = (1, 0, 0, 0)
             quatf physics:localRot1 = (1, 0, 0, 0)
-            float physics:lowerLimit = -22
-            float physics:upperLimit = 28
+            float physics:lowerLimit = -35
+            float physics:upperLimit = 14
             custom float urdf:limit:effort = 0.39
         }
 

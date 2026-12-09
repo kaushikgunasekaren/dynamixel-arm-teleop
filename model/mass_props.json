@@ -2,7 +2,7 @@
  "triangles": {
   "base_parts": 1140,
   "link1_parts": 2560,
-  "link1_servos": 12944,
+  "link1_servos": 6472,
   "link2_parts": 4712,
   "link2_servos": 6472,
   "link3_parts": 4728,
@@ -11,7 +11,8 @@
   "link4_servos": 4527,
   "link5_parts": 2444,
   "link5_servos": 4527,
-  "finger_parts": 1302
+  "finger_parts": 1302,
+  "base_servos": 6472
  },
  "parts": {
   "body5": {
@@ -33,12 +34,12 @@
    ]
   },
   "XM,H-430_idler:6": {
-   "link": "link1",
+   "link": "base",
    "vol_cm3": 44.895,
    "com_m": [
     0.0,
     -0.01162,
-    -0.01868
+    0.02442
    ]
   },
   "XM,H-430_idler:4": {

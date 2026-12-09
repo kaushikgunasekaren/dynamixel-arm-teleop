@@ -59,7 +59,7 @@ laptop ──USB──► OpenRB-150 ──TTL bus──► XM430 ID1 ─► ID2
 
   | ID | Servo | Joint |
   |---|---|---|
-  | 1 | XM430 | J1 base yaw (mounted upside down: horn bolted to the base) |
+  | 1 | XM430 | J1 base yaw (housing fixed in the base, horn turns link 1; until 2026-12-09 it was mounted upside down) |
   | 2 | XM430 | J2 shoulder |
   | 3 | XM430 | J3 elbow |
   | 4 | XL-320 | J4 forearm roll (axis along the forearm) |

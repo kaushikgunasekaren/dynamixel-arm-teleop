@@ -65,26 +65,26 @@ JOINTS = [
          limits=(-103 * DEG, 103 * DEG),   # rebuilt 2026-12-09: hard stops at -108 / +108 (5 deg margin)
          origin_xyz=(0.0, -0.1556, 0.1306), origin_rpy=(-90 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link3"),   # elbow bent 90 deg in CAD
-    dict(name="J4 forearm roll", model="XL320", id=4, zero_tick=499, direction=+1,   # servo replaced; zero matched to the 3D model 2026-12-04
-         limits=(-141 * DEG, 149 * DEG),   # rebuilt 2026-12-09: no hard stop; the XL-320's 300 deg travel ends at -146 / +154
+    dict(name="J4 forearm roll", model="XL320", id=4, zero_tick=511, direction=+1,   # zero re-set by eye 2026-12-09
+         limits=(-144 * DEG, 145 * DEG),   # no hard stop: the XL-320's 300 deg travel ends at -150 / +150 from zero 511
          # The forearm (J4 onward) is mounted half a turn round from the CAD (reassembly, kept on
          # purpose 2026-12-07): origin_rpy is a 180 deg roll about this joint's axis, so at
          # J4 = 0 the wrist and gripper face the opposite way to the CAD drawing.
          origin_xyz=(0.0, -0.0996, -0.1187), origin_rpy=(80 * DEG, 0, math.pi),
          axis=_J4_AXIS, mesh="link4"),
-    dict(name="J5 wrist pitch", model="XL320", id=5, zero_tick=458, direction=+1,
-         limits=(-125 * DEG, 108 * DEG),   # rebuilt 2026-12-09: hard stops at -130 / +113 (5 deg margin)
+    dict(name="J5 wrist pitch", model="XL320", id=5, zero_tick=429, direction=+1,   # zero re-set (wrist straight) 2026-12-09
+         limits=(-116 * DEG, 116 * DEG),   # hard stops at -121.5 / +121.5 from the new zero (5 deg margin)
          origin_xyz=(0.0, -0.0231, -0.0275), origin_rpy=(50 * DEG, 0, 0),
          axis=(1, 0, 0), mesh="link5"),   # hand bent 50 deg in CAD
 ]
 
 # Gripper jaw: hinged on the hand (link 5); moves the finger only, so it is not in the IK chain
-GRIPPER = dict(name="Gripper", model="XL320", id=6, zero_tick=166, direction=+1,
-               # rebuilt 2026-12-09: jaws touch at -22, fully open at +31 (0 is nearly closed;
-               # the CAD drew the jaw 26 mm open at 0, so the 3D finger is not exact)
-               limits=(-22 * DEG, 28 * DEG),
+GRIPPER = dict(name="Gripper", model="XL320", id=6, zero_tick=213, direction=+1,   # zero re-set 2026-12-09
+               # 2026-12-09 (new zero 213): jaws touch at -35.8, fully open at +17 (the CAD drew the
+               # jaw 26 mm open at 0, so the 3D finger is not exact)
+               limits=(-35 * DEG, 14 * DEG),
                origin_xyz=(0.0241, -0.0305, 0.0), origin_rpy=(0, 0, 0), axis=(0, 0, 1), mesh="finger",
-               open=26 * DEG, closed=-20 * DEG)   # closed stops just short of the jaws touching
+               open=12 * DEG, closed=-34 * DEG)   # closed stops just short of the jaws touching
 
 BASE_MESH = "base"
 

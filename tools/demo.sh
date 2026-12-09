@@ -43,12 +43,25 @@ if [ ${#LINK[@]} -gt 0 ] && [ -z "${DXL_BLE_PIN:-}" ]; then
 fi
 
 cleanup() {
+    trap - EXIT INT TERM
     echo; echo "Stopping the mirror and the server (torque goes off)..."
+    [ -n "${TAIL_PID:-}" ] && kill "$TAIL_PID" 2>/dev/null || true
     [ -n "${MIRROR_PID:-}" ] && kill "$MIRROR_PID" 2>/dev/null || true
     [ -n "${SERVER_PID:-}" ] && kill "$SERVER_PID" 2>/dev/null || true
-    wait 2>/dev/null || true
+    # Isaac Sim (Kit) can ignore a polite stop: give everything 10 s, then force it
+    for _ in $(seq 1 10); do
+        kill -0 "${MIRROR_PID:-0}" 2>/dev/null || kill -0 "${SERVER_PID:-0}" 2>/dev/null || break
+        sleep 1
+    done
+    pkill -9 -P "${MIRROR_PID:-0}" 2>/dev/null || true
+    kill -9 "${MIRROR_PID:-0}" "${SERVER_PID:-0}" 2>/dev/null || true
+    # a killed Bluetooth session can leave BlueZ connected to the bridge, which then stops
+    # advertising ("DXL-Arm not found" next time): drop that connection
+    busctl call org.bluez /org/bluez/hci0/dev_28_84_85_B3_92_79 org.bluez.Device1 Disconnect \
+        > /dev/null 2>&1 || true
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM          # Ctrl+C / kill: exit, which runs cleanup once
 
 # 1. the robot server, reachable from the phone (--lan) with an access code
 cd "$PROJECT"
@@ -81,5 +94,6 @@ echo "Server log: $LOG/server.log"
 
 # keep running until either part exits, showing the mirror's status lines
 tail -n +1 -f "$LOG/mirror.log" | grep --line-buffered "\[mirror\]" &
+TAIL_PID=$!
 wait -n "$SERVER_PID" "$MIRROR_PID" || true
 echo "One part of the demo stopped; see the logs above."

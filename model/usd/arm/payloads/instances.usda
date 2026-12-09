@@ -34,6 +34,28 @@ def Scope "Instances"
         }
     }
 
+    def Xform "base_servos" (
+        prepend references = @./geometries.usd@</Geometries/base_servos>
+    )
+    {
+        over "base_servos"
+        {
+        }
+    }
+
+    def Xform "base_servos_1" (
+        prepend references = @./geometries.usd@</Geometries/base_servos>
+    )
+    {
+        over "base_servos" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
     def Xform "link1_parts" (
         prepend references = @./geometries.usd@</Geometries/link1_parts>
     )

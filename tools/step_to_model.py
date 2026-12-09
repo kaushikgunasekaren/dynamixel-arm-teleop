@@ -20,8 +20,9 @@ How the link grouping and joint points below were found (see the git history / n
     8.9 mm on the XL-320). The horn's axis line gives the joint axis; which side of the
     housing it sits on gives the positive rotation direction.
   * Which body touches the horn = the link that joint drives; which bodies touch the
-    housing = the link the servo is mounted on. (The base yaw servo is mounted upside
-    down: its horn is bolted to the base bracket and the housing turns with link 1.)
+    housing = the link the servo is mounted on. (The base yaw servo used to be mounted upside
+    down, its housing turning with link 1; since the 2026-12-09 rebuild the housing is fixed in
+    the base and its horn turns link 1, so "XM,H-430_idler:6" is listed under "base".)
 If the CAD changes, re-check LINKS before regenerating.
 
 Requires OpenCascade's Python bindings (Python 3.12):
@@ -63,8 +64,8 @@ Z_BASE = -43.1
 # link name -> (CAD parts on that link, a point on the joint axis that drives it)
 # The joint point becomes the mesh origin; robot_config.py uses the same points.
 LINKS = {
-    "base":   (["body5"],                                           (0, 0, Z_BASE)),
-    "link1":  (["body2", "XM,H-430_idler:6", "XM,H-430_idler:4"],  (0, 0, 0)),          # J1 yaw (Z)
+    "base":   (["body5", "XM,H-430_idler:6"],                       (0, 0, Z_BASE)),     # + J1 servo (fixed since 2026-12-09)
+    "link1":  (["body2", "XM,H-430_idler:4"],                       (0, 0, 0)),          # J1 yaw (Z)
     "link2":  (["M2-3:1", "body0", "XM,H-430_idler:5"],             (0, 0, 41.6)),       # J2 shoulder (X)
     "link3":  (["M3-4:1", "body6", "XL-320:3"],                     (0, -155.6, 172.2)), # J3 elbow (X)
     "link4":  (["body1", "XL-320:4"],                               (0, -255.2, 53.5)),  # J4 forearm roll
