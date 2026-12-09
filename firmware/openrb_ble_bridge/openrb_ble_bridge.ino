@@ -367,6 +367,11 @@ void passThrough() {
     for (int i = 0; i < len; i++) DXL_BUS.write(USB.read());
     lastUsbActivity = millis();
     usbEverActive = true;
+    // The laptop has taken the bus: forget any Bluetooth stream in progress. Otherwise
+    // settleStream() would replay the phone's last streamed pose the moment the laptop
+    // goes quiet (e.g. server.py stopped) - and an XL-320 switches its torque ON when it
+    // gets a goal position, so the wrist and gripper would lock and drive to that old pose.
+    streaming = false;
   }
   len = DXL_BUS.available();
   if (len > 0) {
