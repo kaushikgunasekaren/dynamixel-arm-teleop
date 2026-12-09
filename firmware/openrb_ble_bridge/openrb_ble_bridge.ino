@@ -186,7 +186,7 @@ const uint8_t  GRIP_ID         = 6;
 const int32_t  GRIP_STALL_LOAD = 563;      // XL-320 Present Load (0..1023 = 0..100 %): 55 %
 const uint32_t GRIP_STALL_MS   = 250;
 const uint32_t GRIP_CHECK_MS   = 40;
-const float    GRIP_SQUEEZE    = 3.0f;     // deg past the contact point while holding
+const float    GRIP_SQUEEZE    = 1.0f;     // deg past the contact point while holding (3 deg tripped the XL-320 overload after ~10-20 s)
 bool     gripHold     = false;   // holding an object
 float    gripHoldDeg  = 0;       // the goal being held
 float    gripHoldDir  = 0;       // +1 / -1: the direction that was blocked

@@ -126,7 +126,7 @@ SYNC_MIN_SHARE = [SYNC_MIN_SHARE_XL320 if s["model"] == "XL320" else 0.0 for s i
 # GRIP_SQUEEZE so it keeps a moderate grip. Opening always works; closing again re-grips.
 GRIP_STALL_LOAD = 0.55
 GRIP_STALL_TIME = 0.25        # s
-GRIP_SQUEEZE = 3 * DEG        # how far past the contact point the jaw keeps pushing
+GRIP_SQUEEZE = 1 * DEG        # how far past the contact point the jaw keeps pushing (3 deg tripped overload after ~10-20 s)
 
 # All servos on the bus, in the order of the server's joint vector
 SERVOS = JOINTS + [GRIPPER]
