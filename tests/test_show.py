@@ -38,3 +38,25 @@ def test_takeover_cancels_and_keeps_new_target():
         np.testing.assert_allclose(ctl.q_target[:arm.n], cfg.HOME[:arm.n])
     finally:
         ctl.close()
+
+
+def test_show_continues_when_gripper_stall_guard_reaims():
+    # a real block: the stall guard changes the gripper's target mid-step; the step must
+    # still complete (it used to wait for the original angle and quit after 15 s)
+    ctl = Controller(SimBus(cfg.SERVOS))
+    try:
+        ctl.set_torque(True)
+        sh = show.Show(ctl, arm)
+        n = arm.n
+        target = ctl.q_target.copy()
+        target[n] = cfg.GRIPPER["closed"]
+        ctl.set_target(target)
+        time.sleep(0.05)
+        with ctl.lock:                       # what _grip_guard does on contact
+            ctl.q_target[n] = ctl.q_cmd[n]
+            ctl.v_cmd[n] = 0.0
+        t0 = time.monotonic()
+        assert sh._go(ctl.q_target[:n].copy(), None, 1.0, timeout=5.0)
+        assert time.monotonic() - t0 < 3.0
+    finally:
+        ctl.close()

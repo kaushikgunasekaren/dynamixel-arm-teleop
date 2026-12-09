@@ -221,9 +221,12 @@ class Show:
         return dict(running=self.running, title=self.title, progress=round(self.progress, 3))
 
     # ---- playback
-    def _arrived(self, target, tol=0.6 * DEG):
+    def _arrived(self, tol=0.6 * DEG):
+        """The trajectory has reached the controller's CURRENT target. (Not the target this
+        step asked for: the gripper's stall guard re-aims the gripper at the object it closed
+        on, and waiting for the original "closed" angle stalled the show on a real block.)"""
         with self.ctl.lock:
-            return (np.all(np.abs(self.ctl.q_cmd - target) < tol)
+            return (np.all(np.abs(self.ctl.q_cmd - self.ctl.q_target) < tol)
                     and np.all(np.abs(self.ctl.v_cmd) < 2 * DEG))
 
     def _go(self, q, grip, speed, timeout=15.0):
@@ -235,11 +238,14 @@ class Show:
         if grip is not None:
             full[n] = grip
         self.ctl.speed_scale = SHOW_SPEED * speed
-        target = self.ctl.set_target(full)
+        self.ctl.set_target(full)
         t0 = time.monotonic()
-        while not self._arrived(target):
-            if self.cancel.wait(0.02) or not self.ctl.torque_on or time.monotonic() - t0 > timeout:
-                return False
+        while not self._arrived():
+            if self.cancel.wait(0.02) or not self.ctl.torque_on:
+                return False                      # interrupted: end the show
+            if time.monotonic() - t0 > timeout:
+                print(f"show: step timed out after {timeout:.0f} s, moving on")
+                return True                       # stuck (e.g. blocked): skip ahead, don't quit
         return True
 
     def _play(self):
