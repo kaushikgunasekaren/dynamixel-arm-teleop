@@ -67,8 +67,9 @@ It is shared by the project team and kept out of this public repo until the team
 1. [x] **Retrained reach policy run on the real arm** (2026-12-07, reassembled arm, USB, from HOME):
        (−0.08, −0.36, 0.20) held at 8.9 mm median, (0.05, −0.34, 0.15) at 12.4 mm with the elbow on its
        67° limit. Error is mostly gravity sag (tool ~8 mm low). Next: XM integral gain and/or real2sim.
-1b. [ ] **Run the 2026-12-09 policy on the real arm** (over USB, `--smooth 0 --vel-filter 0`). Sim: 2.6–10.6 mm
-       median on the 7 standard targets.
+1b. [x] **2026-12-09 policy on the real arm** (USB, unfiltered): 10.2–14.4 mm median at 3 targets (sim 2.6–5.2 mm).
+       It reaches 2–4 mm, then bobs vertically ±10 mm (~1.5 s period). Next: fit the shoulder/elbow dynamics
+       (real2sim) and/or retrain with randomised gains and delay so the policy damps that.
 2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
 3. [x] **Bluetooth PIN** flashed and tested 2026-12-07: every connection starts locked until `PIN <code>`
        (3 wrong tries → dropped + 30 s lockout); `server.py --ble --ble-pin` refuses a wrong PIN and reads the

@@ -111,9 +111,20 @@ J2 -99..104, J3 -103..103, J4 -144..145, J5 -116..116; run in `training/reach_ru
   | (0.10, -0.40, 0.10) | 6.5 / 7.2 mm | 6.5 mm |
   | (-0.10, -0.32, 0.16) | 6.6 / 7.4 mm | 19.0 mm |
 
-  Not yet run on the real arm:
-  `.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.34 0.15 --smooth 0 --vel-filter 0`
-  (prefer `server.py` over USB: the Bluetooth link adds ~0.3 s of delay the policy never saw).
+  **On the real arm** (2026-12-09, USB, from HOME at 50 % speed, 6 s per target, unfiltered):
+
+  | target (m) | real median / worst | sim median |
+  |---|---|---|
+  | (0.05, -0.34, 0.15) | 10.5 / 15.2 mm | 2.8 mm |
+  | (-0.08, -0.36, 0.20) | 14.4 / 23.7 mm | 5.2 mm |
+  | (0.08, -0.31, 0.12) | 10.2 / 17.1 mm | 2.6 mm |
+
+  It gets within 2-4 mm after ~2 s, then bobs up and down (z ±10 mm, ~1.5 s period) while
+  side-to-side stays put: a vertical limit cycle the simulator doesn't show, most likely the real
+  shoulder/elbow's slower, sagging response to gravity (the real2sim item). The default output
+  filters made it worse on the real arm too (18.2 mm at the first target).
+  Command: `.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.34 0.15 --smooth 0 --vel-filter 0`
+  (over USB: the Bluetooth link adds ~0.3 s of delay the policy never saw).
 
 The previous policy (`training/reach_run_2026-12-07c/`, before the rebuild; J2 -69..90, J3 -91..92;
 Isaac 5.8 mm / 100%) held 2-17 mm on the same targets.
