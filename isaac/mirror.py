@@ -119,7 +119,8 @@ def quat_xyzw(R):
 class Block:
     """The 25 mm block, picked up kinematically: when the gripper is told to close with the
     fingertips around the block, it rides along with the tool; when the gripper opens it
-    drops flat onto the table where it was let go. Each new show puts it back on the pick pad."""
+    drops flat onto the table where it was let go. Each new show, and the GUI's Home button,
+    put it back on the pick pad."""
 
     def __init__(self):
         cfg_ = CUBOID_MARKER_CFG.replace(prim_path="/Visuals/block")
@@ -127,6 +128,7 @@ class Block:
         cfg_.markers["cuboid"].visual_material = sim_utils.PreviewSurfaceCfg(
             diffuse_color=(0.95, 0.45, 0.08), roughness=0.45)
         self.marker = VisualizationMarkers(cfg_)
+        self.was_home = True               # don't reset on the first state if already at HOME
         self.reset()
 
     def reset(self):
@@ -142,6 +144,12 @@ class Block:
         show = state.get("show") or {}
         if show.get("running") and show.get("title") == "Waking up" and not self.held:
             self.reset()
+        # the GUI's Home button resets the block too: the arm's target switching to HOME
+        # (outside the show, whose last move is also HOME) puts it back on the pick pad
+        home = np.max(np.abs(np.array(state["q_target"][:5]) - np.array(cfg.HOME[:5]))) < 0.5 * math.pi / 180
+        if home and not self.was_home and not show.get("running"):
+            self.reset()
+        self.was_home = home
         if not self.held and grip_target < GRIP_CLOSING:
             d = T_tool[:3, 3] - self.T[:3, 3]
             if np.linalg.norm(d[:2]) < 0.03 and -0.01 < d[2] < 0.03:   # fingertips around it
