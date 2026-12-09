@@ -23,7 +23,9 @@ import robot_config as cfg
 DEG = np.pi / 180
 GRIP_OPEN, GRIP_CLOSED = cfg.GRIPPER["open"], cfg.GRIPPER["closed"]
 TABLE_Z = 0.0             # base frame origin = the base plate's underside, on the table (J1 is 43 mm up)
-MIN_TOOL_Z = TABLE_Z + 0.035   # keep the tool tip 35 mm above the table
+MIN_TOOL_Z = TABLE_Z + 0.010   # keep the tool tip (fingertips) 10 mm above the table
+BLOCK = 0.025             # the 25 mm block on the pick pad (Isaac mirror; or a real one)
+GRASP_Z = TABLE_Z + 0.015 # fingertips 15 mm up: the jaws close on the block's upper half
 MIN_ELBOW_Z = TABLE_Z + 0.06   # ...and every other joint 60 mm above it
 SHOW_SPEED = 0.6          # fraction of MAX_JOINT_SPEED the show runs at (the real arm too)
 
@@ -80,14 +82,14 @@ def build(arm):
     wave += [J(0, 15, 30, 0, 0, GRIP_CLOSED), dict(J(0, 15, 30, 0, 0, GRIP_OPEN), dwell=0.3)]
     acts.append(("Waving hello", wave))
 
-    # 3. pick and place: tool pointing down, pick at the right, place at the left
+    # 3. pick and place the 25 mm block: tool pointing down, pick at the right, place at the left
     # (the arm's front is -Y: HOME reaches out to y = -0.3 m)
     pick, place = np.array([0.15, -0.22]), np.array([-0.15, -0.22])
     seed = POSE_DOWN.copy()
     steps = []
     for xy, grip_after in ((pick, GRIP_CLOSED), (place, GRIP_OPEN)):
         above = aim(arm, [*xy, 0.10], seed)
-        low = aim(arm, [*xy, MIN_TOOL_Z + 0.01], above)
+        low = aim(arm, [*xy, GRASP_Z], above)
         steps += [dict(q=above, grip=None),
                   dict(q=low, grip=None, speed=0.6, dwell=0.2),
                   dict(q=low, grip=grip_after, dwell=0.5),

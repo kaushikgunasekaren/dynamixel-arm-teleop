@@ -56,7 +56,7 @@ import websockets  # noqa: E402
 import isaaclab.sim as sim_utils  # noqa: E402
 from isaaclab.assets import Articulation  # noqa: E402
 from isaaclab.markers import VisualizationMarkers  # noqa: E402
-from isaaclab.markers.config import SPHERE_MARKER_CFG  # noqa: E402
+from isaaclab.markers.config import CUBOID_MARKER_CFG, SPHERE_MARKER_CFG  # noqa: E402
 from isaaclab.sim import SimulationContext  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -99,6 +99,59 @@ class StateFeed:
     def latest(self):
         with self.lock:
             return self.state, self.stamp
+
+
+BLOCK = 0.025                                # the 25 mm block (show.BLOCK)
+BLOCK_HOME = np.array([0.15, -0.22, BLOCK / 2])   # centred on the green pick pad
+GRIP_CLOSING, GRIP_OPENING = -20 * math.pi / 180, -5 * math.pi / 180   # gripper target thresholds
+
+
+def quat_wxyz(R):
+    """Rotation matrix -> quaternion (w, x, y, z), as the markers want it."""
+    w = math.sqrt(max(0.0, 1.0 + R[0, 0] + R[1, 1] + R[2, 2])) / 2
+    x = math.copysign(math.sqrt(max(0.0, 1.0 + R[0, 0] - R[1, 1] - R[2, 2])) / 2, R[2, 1] - R[1, 2])
+    y = math.copysign(math.sqrt(max(0.0, 1.0 - R[0, 0] + R[1, 1] - R[2, 2])) / 2, R[0, 2] - R[2, 0])
+    z = math.copysign(math.sqrt(max(0.0, 1.0 - R[0, 0] - R[1, 1] + R[2, 2])) / 2, R[1, 0] - R[0, 1])
+    return np.array([w, x, y, z])
+
+
+class Block:
+    """The 25 mm block, picked up kinematically: when the gripper is told to close with the
+    fingertips around the block, it rides along with the tool; when the gripper opens it
+    drops flat onto the table where it was let go. Each new show puts it back on the pick pad."""
+
+    def __init__(self):
+        cfg_ = CUBOID_MARKER_CFG.replace(prim_path="/Visuals/block")
+        cfg_.markers["cuboid"].size = (BLOCK, BLOCK, BLOCK)
+        cfg_.markers["cuboid"].visual_material = sim_utils.PreviewSurfaceCfg(
+            diffuse_color=(0.95, 0.45, 0.08), roughness=0.45)
+        self.marker = VisualizationMarkers(cfg_)
+        self.reset()
+
+    def reset(self):
+        self.T = np.eye(4)
+        self.T[:3, 3] = BLOCK_HOME
+        self.held, self.rel = False, None
+
+    def update(self, state):
+        T_tool = np.array(state["frames"][-1])          # the measured arm's tool frame
+        grip_target = state["q_target"][-1]
+        show = state.get("show") or {}
+        if show.get("running") and show.get("title") == "Waking up" and not self.held:
+            self.reset()
+        if not self.held and grip_target < GRIP_CLOSING:
+            d = T_tool[:3, 3] - self.T[:3, 3]
+            if np.linalg.norm(d[:2]) < 0.03 and -0.01 < d[2] < 0.03:   # fingertips around it
+                self.held, self.rel = True, np.linalg.inv(T_tool) @ self.T
+        if self.held:
+            self.T = T_tool @ self.rel
+            if grip_target > GRIP_OPENING:              # let go: drop flat onto the table
+                yaw = math.atan2(self.T[1, 0], self.T[0, 0])
+                c, s_ = math.cos(yaw), math.sin(yaw)
+                self.T[:3, :3] = np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1]])
+                self.T[2, 3] = BLOCK / 2
+                self.held = False
+        self.marker.visualize(translations=self.T[:3, 3][None], orientations=quat_wxyz(self.T[:3, :3])[None])
 
 
 def build_stage():
@@ -166,6 +219,7 @@ def main():
             diffuse_color=(0.0, 0.75, 1.0), emissive_color=(0.0, 0.5, 0.9))
         trail_marker = VisualizationMarkers(trail_cfg)
         trail, trail_len = [], int(args_cli.trail * 20)       # sampled at ~20 Hz
+        block = None if args_cli.plain else Block()
         sim.reset()
         # look at the arm from the front-left, a little above the table (the arm reaches along -Y)
         sim.set_camera_view(eye=(0.62, -0.88, 0.5), target=(0.0, -0.12, 0.2))
@@ -192,6 +246,8 @@ def main():
                 tcp = np.array(state["tcp"]["xyz"])
                 target_marker.visualize(translations=(tgt[None] if np.linalg.norm(tgt - tcp) > 0.005
                                                       else hide))
+                if block is not None:
+                    block.update(state)
                 # trail: the displayed arm's tool point (FK from the server's frames)
                 if trail_len and frame % 3 == 0:
                     if not trail or np.linalg.norm(tcp - trail[-1]) > 0.002:

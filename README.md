@@ -114,7 +114,7 @@ phone-to-laptop traffic, so put the laptop on the phone's hotspot (no restart ne
 Ctrl+C ends the demo and turns torque off, so rest the arm first.
 
 **The show.** After *Enable torque*, the GUI's **▶ Play show** button plays a ~70 s routine
-(`show.py`): wake up and look around, wave, pick and place (tool pointing down), draw a circle
+(`show.py`): wake up and look around, wave, pick and place a 25 mm block (tool pointing down, fingertips down to 15 mm above the table), draw a circle
 in the air, a forearm twirl and a bow, ending at HOME. It runs through the normal controller
 (limits, speed ramps, joint sync), so the phone's 3D view and the Isaac window follow it live.
 Any other command (a slider, Home, the gizmo, Stop, E-STOP) takes over immediately, and when
