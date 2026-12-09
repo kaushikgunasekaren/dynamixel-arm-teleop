@@ -78,6 +78,12 @@ It is shared by the project team and kept out of this public repo until the team
 4. [x] Website twin and Status pushed (site 2665122).
 5. [x] Rebuilt the Isaac USD from the new URDF and retrained the policy in the new joint convention (2026-12-07).
 
+## Next week: pick-and-place loop
+
+- [ ] Pick-and-place policy shown in an endless loop between the two pads: plan in
+      [docs/pick_place_plan.md](docs/pick_place_plan.md) (learned "place the tool pointing down" policy +
+      sequencer + grasp check, IK fallback; end-to-end grasping as a stretch goal)
+
 ## Later / nice to have
 
 - [ ] real2sim: measure the Bluetooth delay (~0.3 s) and model it as an action delay; log real step responses over
