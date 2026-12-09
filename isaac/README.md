@@ -92,25 +92,31 @@ speed cap and E-STOP still apply:
 velocities, target position + quaternion (xyzw), previous action) from the server's state at the
 training rate (30 Hz) and sends the resulting joint targets.
 
-Current policy (`model/reach_policy.npz`, retrained late on 2026-12-07 after J2/J3 were re-measured
-(J2 -69..90, J3 -91..92: the elbow is no longer stopped at 67°); run in
-`training/reach_run_2026-12-07c/`, 800 iterations, seed 7 (the default seed trained badly: it peaked
-early and decayed to 28 mm as the action-rate curriculum ramped up; re-run with another seed if that happens):
-* in Isaac Lab (last training iteration): mean position error 5.8 mm, success rate 100%;
-* through the bridge on `server.py --sim` (joint sync on), from HOME, second half of a 6 s run:
+Current policy (`model/reach_policy.npz`, retrained 2026-12-09 for the rebuilt arm: new zeros,
+J2 -99..104, J3 -103..103, J4 -144..145, J5 -116..116; run in `training/reach_run_2026-12-09/`,
+800 iterations, seed 7; a first run with the old J4/J5 zeros reached only 97% / 21 mm):
+* in Isaac Lab (last training iteration): mean position error 4.6 mm, success rate 100%;
+* through the bridge on `server.py --sim` (joint sync on, XL-320s unsynchronised, 50% speed), from
+  HOME, second half of a 6 s run. Run it **unfiltered** (`--smooth 0 --vel-filter 0`): the default
+  output filters cost this policy 10-15 mm on most targets (the server's own speed ramps already
+  smooth the motion):
 
-  | target (m) | median | worst |
-|---|---|---|
-  | (0.05, -0.34, 0.15) | 2.7 mm | 3.1 mm |
-  | (0.08, -0.31, 0.12) | 3.0 mm | 3.2 mm |
-  | (0, -0.30, 0.08) | 9.0 mm | 9.2 mm |
-  | (-0.08, -0.36, 0.20) | 4.6 mm | 4.9 mm |
-  | (0, -0.38, 0.24) | 17.2 mm | 17.2 mm |
-  | (0.10, -0.40, 0.10) | 11.9 mm | 11.9 mm |
-  | (-0.10, -0.32, 0.16) | 2.1 mm | 2.2 mm |
+  | target (m) | unfiltered median / worst | default filters median |
+  |---|---|---|
+  | (0.05, -0.34, 0.15) | 2.8 / 4.1 mm | 17.8 mm |
+  | (0.08, -0.31, 0.12) | 2.6 / 4.9 mm | 16.5 mm |
+  | (0, -0.30, 0.08) | 6.0 / 10.5 mm | 6.6 mm |
+  | (-0.08, -0.36, 0.20) | 5.2 / 9.2 mm | 16.4 mm |
+  | (0, -0.38, 0.24) | 10.6 / 16.7 mm | 7.6 mm |
+  | (0.10, -0.40, 0.10) | 6.5 / 7.2 mm | 6.5 mm |
+  | (-0.10, -0.32, 0.16) | 6.6 / 7.4 mm | 19.0 mm |
 
-  The near/low targets improved most (the elbow can now bend past 67°); the far, high corner is the weak spot.
-  Not yet run on the real arm.
+  Not yet run on the real arm:
+  `.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.34 0.15 --smooth 0 --vel-filter 0`
+  (prefer `server.py` over USB: the Bluetooth link adds ~0.3 s of delay the policy never saw).
+
+The previous policy (`training/reach_run_2026-12-07c/`, before the rebuild; J2 -69..90, J3 -91..92;
+Isaac 5.8 mm / 100%) held 2-17 mm on the same targets.
 
 Before that, `training/reach_run_2026-12-07b/` (reassembled arm, elbow limit 67°):
 Policy for the reassembled arm (before the J2/J3 re-measure):

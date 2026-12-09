@@ -1,9 +1,9 @@
-# Status and remaining work (as of 2026-12-07)
+# Status and remaining work (as of 2026-12-09)
 
 > **Disclaimer:** this is a work-in-progress RAS 455 final project. The software stack
 > (GUI, kinematics, servo driver, Bluetooth bridge, Isaac Sim model and reinforcement-learning
-> policy) has been calibrated on the assembled arm, but only the GUI and Home have been run on
-> it so far. Keep a hand on the 12 V supply while torque is on.
+> policy) has been calibrated on the assembled arm, and the GUI, Home, the show routine and
+> earlier reach policies have been run on it. Keep a hand on the 12 V supply while torque is on.
 
 ## What is in this repo
 
@@ -17,7 +17,7 @@
 | Isaac Sim / Isaac Lab USD (`.usda`) | `model/usd/arm/arm.usda` + `model/usd/arm/payloads/` |
 | Isaac Lab reach task, training, export, sim2real bridge | `isaac/` (see `isaac/README.md`) |
 | Trained policy (deployable NumPy weights) | `model/reach_policy.npz` |
-| Full training runs (PPO, 1024 envs, 800 iterations) | `training/reach_run_2026-12-07c/` (current policy: J2/J3 re-measured, seed 7), `training/reach_run_2026-12-07b/` (reassembled arm, elbow limit 67°), `training/reach_run_2026-12-07/` (before the reassembly, superseded) and `training/reach_run_2026-12-01/` (first policy, superseded) — checkpoints `model_*.pt`, TensorBoard `events.out.tfevents.*`, `params/` (env + agent config); the first run also has `exported/` (ONNX + TorchScript) |
+| Full training runs (PPO, 1024 envs, 800 iterations) | `training/reach_run_2026-12-09/` (current policy: rebuilt arm, seed 7), `training/reach_run_2026-12-07c/` (J2/J3 re-measured, superseded), `training/reach_run_2026-12-07b/` (reassembled arm, elbow limit 67°), `training/reach_run_2026-12-07/` (before the reassembly, superseded) and `training/reach_run_2026-12-01/` (first policy, superseded) — checkpoints `model_*.pt`, TensorBoard `events.out.tfevents.*`, `params/` (env + agent config); the first run also has `exported/` (ONNX + TorchScript) |
 | Tests | `tests/` |
 
 **Not included:** the team CAD (`CAD/ARM_455.f3z`, `ARM.step`, `ARM.usdz`, `ARM_455.stl`).
@@ -48,16 +48,21 @@ It is shared by the project team and kept out of this public repo until the team
 - [x] Rebuild recalibrated (2026-12-09): J2 horn re-seated at the servo centre (+ Homing Offset −69), J3 Homing Offset +8 and
       direction flipped, new limits (J2 −99..104, J3 −103..103, J4 −141..149, J5 −125..108, gripper −22..28); OpenRB flashed
 - [x] Power: one daisy chain with the buck inline after ID 3 (XM 12 V, XL 7.2 V verified)
-- [x] Demo: `tools/demo.sh` (phone GUI over Wi-Fi + Bluetooth link + Isaac Sim mirror `isaac/mirror.py`)
+- [x] Demo: `tools/demo.sh` (phone GUI over Wi-Fi + Bluetooth link + Isaac Sim mirror `isaac/mirror.py` in a
+      studio scene with a tool-tip trail; the demo survives the Isaac window closing and reopens it)
+- [x] J1 servo housing moved into the base in the model (rebuild); new J4 / J5 / gripper zeros (511 / 429 / 213)
+- [x] Show routine (`show.py`, GUI "Play show"): run on the real arm 2026-12-09; low pose fixed to 45 mm above the table
+- [x] XL-320 jitter on multi-joint moves fixed: joint sync no longer slows the XL-320s, 30 deg/s floor
+- [x] Reach policy retrained for the rebuilt arm (2026-12-09, Isaac 4.6 mm / 100%; sim-tested, see isaac/README.md)
+- [x] `tools/setup.sh` + `requirements*.txt`: a fresh clone installs everything it needs
 
 ## To do
 
 1. [x] **Retrained reach policy run on the real arm** (2026-12-07, reassembled arm, USB, from HOME):
        (−0.08, −0.36, 0.20) held at 8.9 mm median, (0.05, −0.34, 0.15) at 12.4 mm with the elbow on its
        67° limit. Error is mostly gravity sag (tool ~8 mm low). Next: XM integral gain and/or real2sim.
-1b. [ ] **Retrain for the rebuilt arm's limits (2026-12-09), then run on the real arm.** Previous: Retrained 2026-12-07 late
-       (seed 7, `training/reach_run_2026-12-07c/`): Isaac 5.8 mm / 100%; `server.py --sim` 2–5 mm median on
-       4 of 7 targets, 9–12 mm on two, 17 mm at the far high corner (0, −0.38, 0.24).
+1b. [ ] **Run the 2026-12-09 policy on the real arm** (over USB, `--smooth 0 --vel-filter 0`). Sim: 2.6–10.6 mm
+       median on the 7 standard targets.
 2. [ ] **Bluetooth range:** fit the XIAO's external antenna (was only −96 dBm), retest `server.py --ble`.
 3. [x] **Bluetooth PIN** flashed and tested 2026-12-07: every connection starts locked until `PIN <code>`
        (3 wrong tries → dropped + 30 s lockout); `server.py --ble --ble-pin` refuses a wrong PIN and reads the
@@ -68,7 +73,10 @@ It is shared by the project team and kept out of this public repo until the team
 
 ## Later / nice to have
 
-- [ ] real2sim: weigh links, fit armature and PD gains to logged servo responses, retrain the policy
+- [ ] real2sim: measure the Bluetooth delay (~0.3 s) and model it as an action delay; log real step responses over
+      USB at 50 Hz and fit each joint's PD gains / armature / friction in Isaac; weigh the printed links
+- [ ] sim2real: retrain with domain randomisation (action delay 0–300 ms, gains ±30 %, masses ±20 %, observation
+      noise); evaluate on the real arm at the 7 standard targets, scoring from the measured joints
 - [ ] Root-cause why the original three XL-320s died on 2026-12-01 (check the buck output is ~7.4 V before powering)
 - [ ] Decide with the team whether the CAD can be published
 - [ ] Final report / presentation material (photos, video of the real arm)

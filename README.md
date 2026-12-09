@@ -107,7 +107,10 @@ It starts `server.py --ble --lan` and `isaac/mirror.py`, and prints the address,
 6-digit access code for the phone. On the phone, open the address (any browser: the laptop does
 the Bluetooth), enter the code and drive the arm; the Isaac Sim window on the laptop shows the
 real arm live (measured servo positions, with a red dot on the IK target while the arm moves to
-it). Phone and laptop must be on the same network: on campus Wi-Fi use the phone's hotspot.
+it, and a glowing trail behind the tool tip, in a small studio scene: table, pick and place pads,
+three-point lighting; `--plain` for a bare grid). If the Isaac window closes, the demo keeps the arm
+running and reopens it. Phone and laptop must be on the same network: campus Wi-Fi blocks
+phone-to-laptop traffic, so put the laptop on the phone's hotspot (no restart needed).
 Ctrl+C ends the demo and turns torque off, so rest the arm first.
 
 **The show.** After *Enable torque*, the GUI's **▶ Play show** button plays a ~70 s routine
