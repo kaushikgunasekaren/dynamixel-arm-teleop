@@ -1,0 +1,3 @@
+ Mean reward: 3.17
+ Metrics/success_rate: 1.0000
+ Metrics/ee_pose/position_error: 0.0128

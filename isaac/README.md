@@ -126,6 +126,16 @@ J2 -99..104, J3 -103..103, J4 -144..145, J5 -116..116; run in `training/reach_ru
   Command: `.venv/bin/python isaac/run_policy.py model/reach_policy.npz --target 0.05 -0.34 0.15 --smooth 0 --vel-filter 0`
   (over USB: the Bluetooth link adds ~0.3 s of delay the policy never saw).
 
+**Domain-randomised policy** (`model/reach_policy_dr.npz`, `training/reach_run_2026-12-09_dr/`, seed 7):
+trained against the real arm's vertical bobbing with per-episode joint stiffness x0.3-1.2, damping
+x0.6-1.5 and link masses x0.8-1.2 (`isaac/dxl_reach.py`). Isaac: 100 % success, 12.8 mm mean error
+(over the randomised arms). On `server.py --sim`, unfiltered, median / worst:
+(0.05,-0.34,0.15) 2.7 / 4.5, (0.08,-0.31,0.12) 6.8 / 8.5, (0,-0.30,0.08) 12.6 / 15.5,
+(-0.08,-0.36,0.20) 2.7 / 2.7, (0,-0.38,0.24) 16.9 / 18.2, (0.10,-0.40,0.10) 31.2 / 31.5,
+(-0.10,-0.32,0.16) 15.7 / 16.1 mm. Steadier (worst close to median: it holds still) but biased
+off target at the edges of the box. Not yet run on the real arm; `model/reach_policy.npz` (used by
+the GUI's Policy button) is still the nominal policy.
+
 The previous policy (`training/reach_run_2026-12-07c/`, before the rebuild; J2 -69..90, J3 -91..92;
 Isaac 5.8 mm / 100%) held 2-17 mm on the same targets.
 
