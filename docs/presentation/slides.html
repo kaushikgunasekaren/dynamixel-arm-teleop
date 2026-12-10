@@ -67,6 +67,11 @@
   .steps li { counter-increment: s; position: relative; padding-left: 30pt; }
   .steps li::before { content: counter(s); position: absolute; left: 0; top: 1pt; width: 20pt; height: 20pt; border-radius: 50%;
                       background: var(--accent); color: #fff; font-size: 11pt; font-weight: 700; text-align: center; line-height: 20pt; }
+  .eq { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 12pt; background: var(--panel);
+        border-left: 3px solid var(--accent); border-radius: 6px; padding: 7pt 11pt; margin: 4pt 0 9pt; white-space: pre; line-height: 1.4; }
+  .kin h4 { margin: 6pt 0 2pt; font-size: 13.5pt; }
+  .kin p { margin: 0 0 2pt; font-size: 11.5pt; line-height: 1.35; color: #39424f; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -126,7 +131,7 @@
     <div class="arrow" style="visibility:hidden"></div>
     <div class="node orange"><h4>Isaac Sim mirror</h4><p>Subscribes to the same state at 20 Hz and poses the simulated arm: a live digital twin</p></div>
     <div class="arrow" style="visibility:hidden"></div>
-    <div class="node green"><h4>Policy bridge</h4><p>Runs the trained network at 30 Hz and sends targets through the server</p></div>
+    <div class="node green"><h4>Learned policy</h4><p>The network trained in Isaac Lab, run at 30 Hz from the GUI's Policy button; its targets go through the same limits</p></div>
   </div>
   <div class="cols">
     <ul>
@@ -167,6 +172,40 @@
   <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>4</span></div>
 </section>
 
+<!-- Kinematics -->
+<section class="slide">
+  <h2><span class="kicker">The math</span>Forward kinematics, the Jacobian, and inverse kinematics</h2>
+  <div class="cols-60 kin">
+    <div>
+      <h4>Forward kinematics: angles → tool pose</h4>
+      <p>Each joint is a fixed offset O<sub>i</sub> from the CAD, then a rotation about its axis k<sub>i</sub> (Rodrigues).</p>
+      <div class="eq">R(k, q) = I + sin q·K + (1 − cos q)·K²
+T_tool = O₁R₁ · O₂R₂ · O₃R₃ · O₄R₄ · O₅R₅ · T_tip</div>
+      <h4>Jacobian: how each joint moves the tool</h4>
+      <div class="eq">column i = [ zᵢ × (p_tool − pᵢ) ;  zᵢ ]      [v; ω] = J·q̇</div>
+      <h4>Inverse kinematics: pose → angles (damped least squares)</h4>
+      <div class="eq">repeat:  e  = goal − FK(q)
+         Δq = Jᵀ (J Jᵀ + λ² I)⁻¹ e
+         q  = clamp(q + Δq, limits)      until |e| &lt; 0.1 mm</div>
+      <p><b>λ</b> keeps steps bounded near singularities (arm stretched out): halved when a step helps, ×4 when it doesn't. Steps are capped at 0.3 rad; the solver starts from the current pose so the elbow never flips.</p>
+    </div>
+    <div>
+      <table>
+        <tr><th>mm per 1°</th><th class="num">J1</th><th class="num">J2</th><th class="num">J3</th><th class="num">J4</th><th class="num">J5</th></tr>
+        <tr><td>x</td><td class="num">7.1</td><td class="num">0</td><td class="num">0</td><td class="num">−0.5</td><td class="num">0</td></tr>
+        <tr><td>y</td><td class="num">−0.2</td><td class="num">−0.8</td><td class="num">1.5</td><td class="num">0.1</td><td class="num">−0.1</td></tr>
+        <tr><td>z</td><td class="num">0</td><td class="num">−7.1</td><td class="num">−4.4</td><td class="num">−0.2</td><td class="num">1.4</td></tr>
+      </table>
+      <div class="cap">Position rows of J at Home: 0.1° on the base already moves the tool 0.7 mm.</div>
+      <div class="card" style="margin-top:12pt"><h4>Example: move the tool (+30, −20, −40) mm</h4>
+        <p>Home (0, 50, 65, 0, 25)° → (4.0, 61.3, 55.3, −0.8, 25.0)°, error 0.0002 mm. The base turns 4° for the sideways move; shoulder and elbow lower the tool; the wrist barely moves (the smallest-motion solution).</p></div>
+      <div class="card"><h4>5 joints, 6 numbers</h4>
+        <p>A full pose needs 6 numbers, so many orientations are impossible. The gizmo puts the tip exactly where it is dragged and gets the orientation as close as it can.</p></div>
+    </div>
+  </div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>5</span></div>
+</section>
+
 <!-- 5. GUI -->
 <section class="slide">
   <h2><span class="kicker">Teleoperation</span>Drag the tool, the arm follows</h2>
@@ -181,7 +220,7 @@
       </ul>
     </div>
   </div>
-  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>5</span></div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>6</span></div>
 </section>
 
 <!-- 6. Bluetooth -->
@@ -199,7 +238,7 @@
       <div class="card"><h4>Security</h4><p>Every Bluetooth connection starts locked until the client sends a PIN; three wrong tries drop it for 30 s.</p></div>
     </div>
   </div>
-  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>6</span></div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>7</span></div>
 </section>
 
 <!-- 7. Demo / twin -->
@@ -220,40 +259,37 @@
     </div>
     <div><img class="shot" src="isaac_twin.png" alt="Isaac twin"><div class="cap">The Isaac Sim twin mid-show, over the blue place pad (screenshot from before the 25 mm block was added).</div></div>
   </div>
-  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>7</span></div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>8</span></div>
 </section>
 
 <!-- 8. RL -->
 <section class="slide">
-  <h2><span class="kicker">Learning</span>A reach-and-hold policy trained in Isaac Lab</h2>
+  <h2><span class="kicker">Learning</span>A reach-and-hold policy, trained in Isaac Lab, on the real arm</h2>
   <div class="cols-60">
     <div>
       <div class="stats tight">
-        <div class="stat"><div class="big">100%</div><div class="lbl">success in Isaac Lab</div></div>
-        <div class="stat"><div class="big">4.6 mm</div><div class="lbl">mean position error</div></div>
-        <div class="stat"><div class="big">~10 min</div><div class="lbl">training on a laptop GPU</div></div>
+        <div class="stat"><div class="big">14 → 4</div><div class="lbl">mm median error on the real arm, best target, before → after randomisation</div></div>
+        <div class="stat"><div class="big">29 → 9</div><div class="lbl">mm at full speed</div></div>
+        <div class="stat"><div class="big">~15 min</div><div class="lbl">training, 1,024 arms in parallel</div></div>
       </div>
       <ul>
-        <li><b>Task:</b> reach a random target in front of the arm and <i>hold</i> it. Episodes don't end on success: the first policy learned to touch the target and drift away.</li>
-        <li><b>Training:</b> PPO, 1,024 parallel arms, 800 iterations, the measured joint limits.</li>
-        <li><b>Deployment:</b> exported to plain NumPy; a bridge rebuilds the exact observation from the server's state and sends targets at 30 Hz, so the GUI's limits and E-STOP still apply.</li>
+        <li><b>Policy:</b> 24 inputs (joint angles and speeds, target, last action) → 64 → 64 → 5 joint targets, 30 Hz. PPO, rewarded for closeness, penalised for jerky actions and fast joints.</li>
+        <li><b>The gap:</b> 3–5 mm in simulation, but 10–14 mm on the real arm, bobbing up and down. The real servos are slower and sag, and the server adds lag.</li>
+        <li><b>Fix, domain randomisation:</b> every training episode gets different joint stiffness (×0.3–1.2), damping (×0.6–1.5) and link masses (±20 %), so the policy can't rely on one exact response.</li>
+        <li><b>In the GUI:</b> the Policy button runs it inside the server; dragging the gizmo moves its target.</li>
       </ul>
     </div>
     <div>
       <table>
-        <tr><th>Target (m)</th><th>Hold error, median</th></tr>
-        <tr><td>(0.05, −0.34, 0.15)</td><td>2.8 mm</td></tr>
-        <tr><td>(0.08, −0.31, 0.12)</td><td>2.6 mm</td></tr>
-        <tr><td>(0, −0.30, 0.08)</td><td>6.0 mm</td></tr>
-        <tr><td>(−0.08, −0.36, 0.20)</td><td>5.2 mm</td></tr>
-        <tr><td>(0, −0.38, 0.24)</td><td>10.6 mm</td></tr>
-        <tr><td>(0.10, −0.40, 0.10)</td><td>6.5 mm</td></tr>
-        <tr><td>(−0.10, −0.32, 0.16)</td><td>6.6 mm</td></tr>
+        <tr><th>Target (m)</th><th class="num">Original</th><th class="num">Randomised</th></tr>
+        <tr><td>(0.05, −0.34, 0.15)</td><td class="num">10.5 mm</td><td class="num"><b>8.6 mm</b></td></tr>
+        <tr><td>(−0.08, −0.36, 0.20)</td><td class="num">14.4 mm</td><td class="num"><b>3.5 mm</b></td></tr>
+        <tr><td>(0.08, −0.31, 0.12)</td><td class="num">10.2 mm</td><td class="num"><b>7.6 mm</b></td></tr>
       </table>
-      <div class="cap">Run through the bridge against the server's own simulator (dynamics differ from Isaac's). An earlier policy held 9–17 mm on the real arm.</div>
+      <div class="cap">Real arm over USB at 50 % speed: median distance to the target over the last 3 s of a 6 s hold.</div>
     </div>
   </div>
-  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>8</span></div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>9</span></div>
 </section>
 
 <!-- 9. Next -->
@@ -263,16 +299,16 @@
     <div>
       <h3 style="margin:0 0 8pt; font-size:16pt">Real → sim</h3>
       <div class="card"><h4>Done</h4><p>Geometry from the CAD, measured zeros and limits, and a live twin of the real arm.</p></div>
-      <div class="card"><h4>Next</h4><p>Model the Bluetooth link's ~0.3 s delay; log step responses over USB and fit each simulated joint's gains, armature and friction; weigh the printed links.</p></div>
+      <div class="card"><h4>Next</h4><p>Log step responses over USB and fit each simulated joint's gains, armature and friction; weigh the printed links; model the Bluetooth link's ~0.3 s delay.</p></div>
     </div>
     <div>
       <h3 style="margin:0 0 8pt; font-size:16pt">Sim → real</h3>
-      <div class="card"><h4>Done</h4><p>A policy trained in Isaac runs on the real arm through the server (9–17 mm on an earlier version).</p></div>
-      <div class="card"><h4>Next</h4><p>Run the new policy on the real arm over USB, then retrain with randomised delay (0–300 ms), gains (±30 %) and masses (±20 %) so it tolerates what's left.</p></div>
+      <div class="card"><h4>Done</h4><p>Randomised gains and masses: the real arm went from 10–14 mm to 3.5–9 mm. A follow-up trained with action delay and a stillness penalty cut wobble to 1.6 mm, but settled ~20 mm short.</p></div>
+      <div class="card"><h4>Next</h4><p>That is a P controller's offset (error ≈ disturbance / gain). Make actions incremental, q ← q + 0.05·a, so the policy integrates like a PI controller. Then: an endless pick-and-place loop between the two pads.</p></div>
     </div>
   </div>
   <p class="muted small" style="margin-top:0.2in">Code: github.com/kaushikgunasekaren/dynamixel-arm-teleop · Live twin: kaushikgunasekaren.github.io/projects/dynamixel-arm/twin</p>
-  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>9</span></div>
+  <div class="footer"><span>Teleoperated Dynamixel Robot Arm</span><span>10</span></div>
 </section>
 
 </body>

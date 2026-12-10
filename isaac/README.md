@@ -146,6 +146,25 @@ policy got much worse (29.2 mm: a quicker arm made its overshoot bigger), the ra
 9.1 mm. So it is now the default: `model/reach_policy.npz` = this policy (also kept as
 `reach_policy_dr.npz`); the nominal one is `model/reach_policy_nominal.npz`.
 
+**Hold-still experiment** (2026-12-09, run `2026-12-09_17-07-37`, 1,500 iterations; the policy is
+kept outside the repo, in that Isaac Lab log folder, as `reach_policy_hold.npz`). Training adds
+`isaac/hold_terms.py`: commands reach the joints 0-2 policy steps late and rate-limited to
+0.5-4 rad/s (like the server's limiter), a tool-speed penalty near the target, 4-5x the
+smoothness penalties and real-arm sensor noise. `run_policy.py` now also reports **movement**
+(largest peak-to-peak swing of the tool over the hold). Real arm, USB, 50 % speed, median
+distance / movement:
+
+| target (m) | randomised (default) | hold-still |
+|---|---|---|
+| (0.05, -0.34, 0.15) | 8.7 / 13.7 mm | 20.1 / 4.1 mm |
+| (-0.08, -0.36, 0.20) | 3.7 / 10.5 mm | 21.3 / 1.6 mm |
+| (0.08, -0.31, 0.12) | 9.2 / 10.8 mm | 19.6 / 17.8 mm |
+
+Stiller, but it settles ~20 mm short: near the target it acts like a low-gain P controller, whose
+steady-state error against the arm's sag is about disturbance / gain, and the network has no
+memory to integrate the error away. Next: incremental actions (`q_target += 0.05 * a`) so the
+policy integrates like a PI controller, and a weaker tool-speed penalty (-0.5).
+
 The previous policy (`training/reach_run_2026-12-07c/`, before the rebuild; J2 -69..90, J3 -91..92;
 Isaac 5.8 mm / 100%) held 2-17 mm on the same targets.
 

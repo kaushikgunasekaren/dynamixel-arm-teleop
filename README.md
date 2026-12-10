@@ -132,7 +132,9 @@ joint limits and the table height when the server starts (`tests/test_show.py`).
 | `model/mass_props.json` | Per-part volume and centre of mass, for the physics model |
 | `tools/make_urdf.py` | Generates `model/arm.urdf` from `robot_config.py`, the meshes and mass properties |
 | `tools/build_isaac_model.sh` | URDF → USD with Isaac Lab, then the simulation check (one command) |
-| `docs/presentation/` | How-it-works slides: `presentation.pdf` (9 slides) and its HTML source `slides.html` (re-export: `chromium --headless --no-pdf-header-footer --print-to-pdf=presentation.pdf slides.html`) |
+| `docs/presentation/` | How-it-works slides: `presentation.pdf` (10 slides) and its HTML source `slides.html` (re-export: `chromium --headless --no-pdf-header-footer --print-to-pdf=presentation.pdf slides.html`) |
+| `docs/ik_demo_points.md` | Checked Cartesian targets to type into the GUI to show IK (full pose, position only, and two failures) |
+| `docs/pick_place_plan.md` | Plan for the pick-and-place policy loop |
 | `show.py` | The demo routine behind the GUI's Play show button |
 | `tools/setup.sh` | Fresh-clone setup: `.venv` + `requirements*.txt`; `--firmware` Arduino cores/libs, `--isaac` Isaac checks, `--cad` CAD tool env |
 | `tools/demo.sh` | The demo: server (Bluetooth or USB, phone GUI over Wi-Fi) + Isaac Sim mirror |

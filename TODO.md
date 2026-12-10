@@ -67,6 +67,8 @@ It is shared by the project team and kept out of this public repo until the team
 1. [x] **Retrained reach policy run on the real arm** (2026-12-07, reassembled arm, USB, from HOME):
        (−0.08, −0.36, 0.20) held at 8.9 mm median, (0.05, −0.34, 0.15) at 12.4 mm with the elbow on its
        67° limit. Error is mostly gravity sag (tool ~8 mm low). Next: XM integral gain and/or real2sim.
+1d. [ ] **Hold still and on target**: the hold-still experiment cut movement to 1.6–4 mm at 2 of 3 targets but
+       settled ~20 mm short (isaac/README.md). Next: incremental (integrating) actions, weaker tool-speed penalty.
 1c. [x] **Domain-randomised policy on the real arm** (now the default): 3.5–8.6 mm median at the same 3 targets, bobbing
        largely gone. Still above the ~5 mm a grasp needs: see docs/pick_place_plan.md.
 1b. [x] **2026-12-09 policy on the real arm** (USB, unfiltered): 10.2–14.4 mm median at 3 targets (sim 2.6–5.2 mm).
