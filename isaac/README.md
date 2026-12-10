@@ -133,8 +133,18 @@ x0.6-1.5 and link masses x0.8-1.2 (`isaac/dxl_reach.py`). Isaac: 100 % success, 
 (0.05,-0.34,0.15) 2.7 / 4.5, (0.08,-0.31,0.12) 6.8 / 8.5, (0,-0.30,0.08) 12.6 / 15.5,
 (-0.08,-0.36,0.20) 2.7 / 2.7, (0,-0.38,0.24) 16.9 / 18.2, (0.10,-0.40,0.10) 31.2 / 31.5,
 (-0.10,-0.32,0.16) 15.7 / 16.1 mm. Steadier (worst close to median: it holds still) but biased
-off target at the edges of the box. Not yet run on the real arm; `model/reach_policy.npz` (used by
-the GUI's Policy button) is still the nominal policy.
+off target at the edges of the box. **On the real arm it beats the nominal policy** (2026-12-09, USB, unfiltered, median / worst):
+
+| target (m) | nominal, 50 % speed | randomised, 50 % speed |
+|---|---|---|
+| (0.05, -0.34, 0.15) | 10.5 / 15.2 mm | **8.6 / 11.5 mm** |
+| (-0.08, -0.36, 0.20) | 14.4 / 23.7 mm | **3.5 / 3.9 mm** |
+| (0.08, -0.31, 0.12) | 10.2 / 17.1 mm | **7.6 / 10.7 mm** |
+
+The worst-case error fell most: the vertical bobbing is largely gone. At 100 % speed the nominal
+policy got much worse (29.2 mm: a quicker arm made its overshoot bigger), the randomised one held
+9.1 mm. So it is now the default: `model/reach_policy.npz` = this policy (also kept as
+`reach_policy_dr.npz`); the nominal one is `model/reach_policy_nominal.npz`.
 
 The previous policy (`training/reach_run_2026-12-07c/`, before the rebuild; J2 -69..90, J3 -91..92;
 Isaac 5.8 mm / 100%) held 2-17 mm on the same targets.
