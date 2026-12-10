@@ -31,12 +31,14 @@ from isaaclab.managers import EventTermCfg as EventTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
+from isaaclab.utils.noise import UniformNoiseCfg as Unoise
 from isaaclab_physx.physics import PhysxCfg
 from isaaclab_rl.rsl_rl import RslRlMLPModelCfg, RslRlOnPolicyRunnerCfg, RslRlPpoAlgorithmCfg
 from isaaclab_tasks.core.reach.reach_env_cfg import ReachEnvCfg
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arm_cfg import ARM_JOINTS, DXL_ARM_CFG, TCP_BODY  # noqa: E402
+from hold_terms import LaggedJointPositionActionCfg, tool_speed_near_target  # noqa: E402
 
 # Target region in the robot base frame (metres). The arm faces -Y at HOME.
 # Chosen 2026-12-07 for the MEASURED joint limits: the elbow stops at 69 deg, so the arm cannot
@@ -81,7 +83,9 @@ class DxlReachEnvCfg(ReachEnvCfg):
         cmd.orientation_success_threshold = None          # position-only success
 
         # --- actions: joint position targets for the 5 arm joints (the gripper just holds 0)
-        self.actions.arm_action = mdp.JointPositionActionCfg(
+        # ...that reach the joints late (0-2 policy steps) and at a limited speed (0.5-4 rad/s),
+        # like the real arm behind the server's trajectory limiter (isaac/hold_terms.py)
+        self.actions.arm_action = LaggedJointPositionActionCfg(
             asset_name="robot", joint_names=ARM_JOINTS, scale=0.5, use_default_offset=True
         )
 
@@ -125,6 +129,20 @@ class DxlReachEnvCfg(ReachEnvCfg):
         self.rewards.success = None
         self.rewards.end_effector_orientation_tracking = None   # 5-DOF arm: position only
         self.rewards.joint_vel.params["asset_cfg"] = SceneEntityCfg("robot", joint_names=ARM_JOINTS)
+
+        # --- hold STILL (goal: under 1 mm of tool movement while holding on the real arm)
+        # penalise tool speed near the target only, so reaching stays quick
+        self.rewards.tool_speed_near_target = RewTerm(
+            func=tool_speed_near_target, weight=-2.0,
+            params={"asset_cfg": ee, "std": 0.02, "command_name": "ee_pose"},
+        )
+        # smoother actions: 4x / 5x the base env's final action-rate and joint-speed penalties
+        self.curriculum.action_rate.params["weight"] = -0.02
+        self.curriculum.joint_vel.params["weight"] = -0.005
+        # sensor noise like the real arm's: XL-320 positions come in 0.29 deg steps, and the
+        # velocities are finite differences of those (a still joint reads up to ~0.15 rad/s)
+        self.observations.policy.joint_pos.noise = Unoise(n_min=-0.005, n_max=0.005)
+        self.observations.policy.joint_vel.noise = Unoise(n_min=-0.15, n_max=0.15)
 
 
 @configclass

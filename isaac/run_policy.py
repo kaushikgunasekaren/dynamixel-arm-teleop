@@ -102,15 +102,19 @@ async def run(args):
             # back to robot_config's convention (0 = vertical) for the server
             await ws.send(json.dumps({"cmd": "joints", "q": (q_cmd_filt + POLICY_ZERO[:N_ARM]).tolist()}))
             tcp = np.array(state["tcp"]["xyz"])
-            log.append((t0 - t_start, np.linalg.norm(tcp - target)))
+            log.append((t0 - t_start, np.linalg.norm(tcp - target), tcp))
             print(f"\rtool {np.round(tcp * 1000, 1)} mm  distance to target {np.linalg.norm(tcp - target) * 1000:6.1f} mm", end="")
             await asyncio.sleep(max(0.0, 1 / POLICY_HZ - (time.monotonic() - t0)))
         print()
         await ws.send(json.dumps({"cmd": "stop"}))                  # hold where we are
         # summary: how well it HOLDS the target over the second half of the run
-        hold = [d for t, d in log if t >= args.duration / 2]
+        hold = [d for t, d, _ in log if t >= args.duration / 2]
         if hold:
-            print(f"second half: median {np.median(hold) * 1000:.1f} mm, worst {max(hold) * 1000:.1f} mm")
+            # movement: how far the tool wanders while holding (largest peak-to-peak on x, y or z)
+            pts = np.array([p for t, _, p in log if t >= args.duration / 2])
+            move = (pts.max(0) - pts.min(0)).max()
+            print(f"second half: median {np.median(hold) * 1000:.1f} mm, worst {max(hold) * 1000:.1f} mm, "
+                  f"movement {move * 1000:.1f} mm")
 
 
 if __name__ == "__main__":
